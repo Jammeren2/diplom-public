@@ -1,0 +1,230 @@
+03:38:25.632 > {"transport":"serial","topic":"device/debug-5D9A44/impact/event","payload":{"status":"ok","message":"impact","uuid":"debug-5D9A44","data":{"level":"strong","accel":4.386888504,"vbat":5.004887581,"uptime_ms":402237}}}
+03:38:25.939 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":402544,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.75}}}
+03:38:26.314 > wifi=up link=serial accel=0.05g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:38:27.315 > wifi=up link=serial accel=0.05g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:38:28.315 > wifi=up link=serial accel=0.62g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:38:28.622 > {"transport":"serial","topic":"device/debug-5D9A44/impact/event","payload":{"status":"ok","message":"impact","uuid":"debug-5D9A44","data":{"level":"light","accel":1.914248228,"vbat":5.004887581,"uptime_ms":405227}}}
+03:38:29.315 > wifi=up link=serial accel=0.43g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:30.212 > {"transport":"serial","topic":"device/debug-5D9A44/impact/event","payload":{"status":"ok","message":"impact","uuid":"debug-5D9A44","data":{"level":"light","accel":1.650500536,"vbat":5.004887581,"uptime_ms":406816}}}
+03:38:30.315 > wifi=up link=serial accel=0.22g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:38:30.970 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":407575,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:38:31.003 > {"transport":"serial","topic":"device/debug-5D9A44/impact/event","payload":{"status":"ok","message":"impact","uuid":"debug-5D9A44","data":{"level":"light","accel":2.325004578,"vbat":5.004887581,"uptime_ms":407608}}}
+03:38:31.315 > wifi=up link=serial accel=0.07g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:38:32.137 > {"transport":"serial","topic":"device/debug-5D9A44/impact/event","payload":{"status":"ok","message":"impact","uuid":"debug-5D9A44","data":{"level":"light","accel":2.951545954,"vbat":5.004887581,"uptime_ms":408741}}}
+03:38:32.315 > wifi=up link=serial accel=0.22g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:38:32.827 > {"transport":"serial","topic":"device/debug-5D9A44/impact/event","payload":{"status":"ok","message":"impact","uuid":"debug-5D9A44","data":{"level":"light","accel":1.314632177,"vbat":5.004887581,"uptime_ms":409432}}}
+03:38:33.315 > wifi=up link=serial accel=0.05g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:38:33.409 > {"transport":"serial","topic":"device/debug-5D9A44/impact/event","payload":{"status":"ok","message":"impact","uuid":"debug-5D9A44","data":{"level":"light","accel":1.272087574,"vbat":5.004887581,"uptime_ms":410014}}}
+03:38:34.315 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:38:35.315 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:36.001 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":412606,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.9375}}}
+03:38:36.316 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:38:37.316 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:38.316 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:39.316 > wifi=up link=serial accel=0.06g temp=33.31C vbat=5.00V uuid=debug-5D9A44
+03:38:40.317 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:38:41.034 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":417639,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.1875}}}
+03:38:41.317 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:42.317 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:38:43.318 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:44.319 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:38:45.318 > wifi=up link=serial accel=0.05g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:38:46.067 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":422671,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.9375}}}
+03:38:46.319 > wifi=up link=serial accel=0.07g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:38:47.319 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:38:48.319 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:38:49.319 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:38:50.319 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:38:51.099 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":427703,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.9375}}}
+03:38:51.319 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:38:52.320 > wifi=up link=serial accel=0.05g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:38:53.320 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:38:54.320 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:55.320 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:38:56.130 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":432734,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.1875}}}
+03:38:56.320 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:57.320 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:38:58.320 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:38:59.320 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:00.319 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:01.162 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":437767,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:39:01.320 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:02.320 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:03.320 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:04.320 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:05.321 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:06.194 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":442798,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.125}}}
+03:39:06.320 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:07.320 > wifi=up link=serial accel=0.06g temp=32.81C vbat=5.00V uuid=debug-5D9A44
+03:39:08.320 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:09.320 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:10.321 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:39:11.226 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":447830,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.9375}}}
+03:39:11.321 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:12.322 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:13.323 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:14.322 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:15.321 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:16.258 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":452862,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:39:16.322 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:17.322 > wifi=up link=serial accel=0.06g temp=32.81C vbat=5.00V uuid=debug-5D9A44
+03:39:18.322 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:19.323 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:20.322 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:21.288 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":457893,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.125}}}
+03:39:21.322 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:22.322 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:23.321 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:24.322 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:25.322 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:26.319 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":462924,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:39:26.351 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:27.351 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:28.351 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:39:29.351 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:30.351 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:39:31.350 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":467955,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:39:31.383 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:32.384 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:39:33.384 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:34.384 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:35.384 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:36.381 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":472986,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:39:36.414 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:37.413 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:38.413 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:39.414 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:40.414 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:41.413 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:41.432 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":478036,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:39:42.414 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:43.415 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:44.415 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:45.416 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:46.416 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:46.463 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":483067,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:39:47.416 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:48.417 > wifi=up link=serial accel=0.06g temp=33.25C vbat=5.00V uuid=debug-5D9A44
+03:39:49.418 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:50.418 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:51.417 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:51.495 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":488099,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.9375}}}
+03:39:52.417 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:53.417 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:54.418 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:39:55.417 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:39:56.418 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:56.525 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":493129,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:39:57.418 > wifi=up link=serial accel=0.05g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:39:58.419 > wifi=up link=serial accel=0.05g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:39:59.418 > wifi=up link=serial accel=0.07g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:00.418 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:01.418 > wifi=up link=serial accel=0.06g temp=32.81C vbat=5.00V uuid=debug-5D9A44
+03:40:01.558 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":498162,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.875}}}
+03:40:02.419 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:40:03.419 > wifi=up link=serial accel=0.05g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:04.418 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:40:05.419 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:06.418 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:06.589 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":503193,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:40:07.418 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:08.418 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:09.418 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:40:10.419 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:11.418 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:11.621 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":508225,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:40:12.418 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:40:13.418 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:14.419 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:15.420 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:40:16.419 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:40:16.652 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":513256,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:40:17.420 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:40:18.419 > wifi=up link=serial accel=0.07g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:19.420 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:20.420 > wifi=up link=serial accel=0.07g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:40:21.420 > wifi=up link=serial accel=0.07g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:21.683 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":518287,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.875}}}
+03:40:22.421 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:40:23.421 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:24.420 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:40:25.421 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:26.422 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:40:26.715 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":523319,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.875}}}
+03:40:27.423 > wifi=up link=serial accel=0.07g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:40:28.423 > wifi=up link=serial accel=0.06g temp=33.25C vbat=5.00V uuid=debug-5D9A44
+03:40:29.423 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:30.423 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:31.422 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:31.747 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":528351,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.25}}}
+03:40:32.423 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:33.424 > wifi=up link=serial accel=0.07g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:40:34.424 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:35.424 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:36.424 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:36.778 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":533382,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.9375}}}
+03:40:37.424 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:38.424 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:39.423 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:40.423 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:41.424 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:41.810 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":538414,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.125}}}
+03:40:42.425 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:43.425 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:44.425 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:45.426 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:46.425 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:46.842 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":543445,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:40:47.426 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:40:48.426 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:49.425 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:40:50.425 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:40:51.426 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:51.874 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":548477,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:40:52.426 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:53.426 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:54.426 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:40:55.427 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:40:56.428 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:40:56.906 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":553510,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.0625}}}
+03:40:57.427 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:58.428 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:40:59.428 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:41:00.429 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:01.428 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:41:01.937 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":558541,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.1875}}}
+03:41:02.429 > wifi=up link=serial accel=0.07g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:41:03.429 > wifi=up link=serial accel=0.07g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:41:04.429 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:41:05.429 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:41:06.429 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:06.969 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":563572,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33.1875}}}
+03:41:07.429 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:41:08.429 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:41:09.428 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:41:10.429 > wifi=up link=serial accel=0.06g temp=33.25C vbat=5.00V uuid=debug-5D9A44
+03:41:11.428 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:41:12.001 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":568604,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:41:12.428 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:13.429 > wifi=up link=serial accel=0.08g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:41:14.429 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:41:15.429 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:41:16.428 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:17.033 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":573636,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.9375}}}
+03:41:17.430 > wifi=up link=serial accel=0.06g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:41:18.429 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:19.430 > wifi=up link=serial accel=0.07g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:41:20.430 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:41:21.429 > wifi=up link=serial accel=0.06g temp=33.12C vbat=5.00V uuid=debug-5D9A44
+03:41:22.065 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":578668,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":32.875}}}
+03:41:22.430 > wifi=up link=serial accel=0.06g temp=32.88C vbat=5.00V uuid=debug-5D9A44
+03:41:23.430 > wifi=up link=serial accel=0.06g temp=32.94C vbat=5.00V uuid=debug-5D9A44
+03:41:24.430 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:41:25.430 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:26.429 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:27.097 > {"transport":"serial","topic":"device/debug-5D9A44/impact/status","payload":{"status":"ok","message":"heartbeat","uuid":"debug-5D9A44","data":{"vbat":5.004887581,"rssi":0,"uptime_ms":583701,"imu_freq":100,"light_threshold_g":1.25,"strong_threshold_g":3,"buzzer_enabled":true,"temp_c":33}}}
+03:41:27.429 > wifi=up link=serial accel=0.06g temp=33.19C vbat=5.00V uuid=debug-5D9A44
+03:41:28.430 > wifi=up link=serial accel=0.06g temp=33.25C vbat=5.00V uuid=debug-5D9A44
+03:41:29.430 > wifi=up link=serial accel=0.06g temp=33.00C vbat=5.00V uuid=debug-5D9A44
+03:41:30.430 > wifi=up link=serial accel=0.18g temp=33.06C vbat=5.00V uuid=debug-5D9A44
+03:41:31.430 > wifi=up link=serial accel=0.19g temp=33.06C vbat=5.00V uuid=debug-5D9A44
