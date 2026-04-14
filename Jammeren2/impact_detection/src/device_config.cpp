@@ -6,6 +6,7 @@
 namespace {
 
 constexpr char kConfigPath[] = "/config.json";
+constexpr char kDefaultApiBaseUrl[] = "https://diplom.example.com/api/v1";
 
 float clampf(float value, float minValue, float maxValue) {
   if (value < minValue) {
@@ -33,6 +34,22 @@ uint16_t nearestSupportedImuFrequency(uint16_t requestedHz) {
   return bestHz;
 }
 
+void normalizeApiBaseUrl(char *value, size_t capacity) {
+  if (!value || capacity == 0) {
+    return;
+  }
+
+  if (value[0] == '\0') {
+    strncpy(value, kDefaultApiBaseUrl, capacity - 1);
+    value[capacity - 1] = '\0';
+  }
+
+  const size_t length = strlen(value);
+  if (length > 1 && value[length - 1] == '/') {
+    value[length - 1] = '\0';
+  }
+}
+
 }  // namespace
 
 bool equalsIgnoreCase(const char *left, const char *right) {
@@ -52,16 +69,13 @@ bool equalsIgnoreCase(const char *left, const char *right) {
 }
 
 void sanitizeConfig(DeviceConfig &config) {
+  normalizeApiBaseUrl(config.apiBaseUrl, sizeof(config.apiBaseUrl));
   config.imuFreqHz = nearestSupportedImuFrequency(config.imuFreqHz == 0 ? 100 : config.imuFreqHz);
   config.lightThresholdG = clampf(config.lightThresholdG, 0.2f, 12.0f);
   config.strongThresholdG = clampf(config.strongThresholdG, 0.3f, 16.0f);
 
   if (config.strongThresholdG <= config.lightThresholdG) {
     config.strongThresholdG = config.lightThresholdG + 0.5f;
-  }
-
-  if (config.mqttPort == 0) {
-    config.mqttPort = 8883;
   }
 }
 
@@ -97,10 +111,7 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
     return false;
   }
 
-  copyCString(config.mqttHost, document["mqtt_host"] | "");
-  config.mqttPort = document["mqtt_port"] | 8883;
-  copyCString(config.mqttUser, document["mqtt_user"] | "");
-  copyCString(config.mqttPassword, document["mqtt_password"] | "");
+  copyCString(config.apiBaseUrl, document["api_base_url"] | kDefaultApiBaseUrl);
   copyCString(config.uuid, document["uuid"] | "");
   config.imuFreqHz = document["imu_freq"] | 100;
   config.lightThresholdG = document["light_threshold_g"] | 1.25f;
@@ -120,10 +131,7 @@ bool DeviceConfigStore::save(const DeviceConfig &config) {
   sanitizeConfig(normalized);
 
   StaticJsonDocument<512> document;
-  document["mqtt_host"] = normalized.mqttHost;
-  document["mqtt_port"] = normalized.mqttPort;
-  document["mqtt_user"] = normalized.mqttUser;
-  document["mqtt_password"] = normalized.mqttPassword;
+  document["api_base_url"] = normalized.apiBaseUrl;
   document["uuid"] = normalized.uuid;
   document["imu_freq"] = normalized.imuFreqHz;
   document["light_threshold_g"] = normalized.lightThresholdG;

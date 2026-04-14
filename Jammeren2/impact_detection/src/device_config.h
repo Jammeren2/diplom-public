@@ -2,18 +2,13 @@
 
 #include <Arduino.h>
 
-constexpr size_t kMqttHostLength = 64;
-constexpr size_t kMqttUserLength = 32;
-constexpr size_t kMqttPasswordLength = 64;
+constexpr size_t kApiBaseUrlLength = 96;
 constexpr size_t kUuidLength = 40;
-constexpr size_t kTopicLength = 128;
+constexpr size_t kApiPathLength = 128;
 constexpr size_t kPayloadLength = 512;
 
 struct DeviceConfig {
-  char mqttHost[kMqttHostLength] = "";
-  uint16_t mqttPort = 8883;
-  char mqttUser[kMqttUserLength] = "";
-  char mqttPassword[kMqttPasswordLength] = "";
+  char apiBaseUrl[kApiBaseUrlLength] = "https://diplom.example.com/api/v1";
   char uuid[kUuidLength] = "";
   uint16_t imuFreqHz = 100;
   float lightThresholdG = 1.25f;

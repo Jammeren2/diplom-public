@@ -4,28 +4,23 @@ namespace {
 
 constexpr char kConfigPortalSsid[] = "ImpactDetector";
 constexpr uint32_t kWifiReconnectTimeoutMs = 15000;
-constexpr uint32_t kMqttReconnectIntervalMs = 5000;
+constexpr uint16_t kHttpTimeoutMs = 8000;
 
 }  // namespace
 
 ConnectivityManager *ConnectivityManager::s_instance = nullptr;
 
 ConnectivityManager::ConnectivityManager()
-    : m_mqttClient(m_tlsClient),
-      m_mqttHostParameter("mqtt_host", "MQTT host", m_portalMqttHost, kMqttHostLength),
-      m_mqttPortParameter("mqtt_port", "MQTT port", m_portalMqttPort, sizeof(m_portalMqttPort)),
-      m_mqttUserParameter("mqtt_user", "MQTT user", m_portalMqttUser, kMqttUserLength),
-      m_mqttPasswordParameter("mqtt_pass", "MQTT password", m_portalMqttPassword, kMqttPasswordLength,
-                              "type='password'") {}
+    : m_apiBaseUrlParameter("api_base_url", "HTTPS API base URL", m_portalApiBaseUrl, kApiBaseUrlLength) {}
 
 void ConnectivityManager::begin(DeviceConfig &config, ConnectivityEvents &events) {
   m_config = &config;
   m_events = &events;
   s_instance = this;
 
-  m_mqttClient.setCallback(ConnectivityManager::mqttCallback);
+  sanitizeConfig(*m_config);
 
-  if (m_config->mqttHost[0] == '\0' || WiFi.SSID().length() == 0) {
+  if (WiFi.SSID().length() == 0) {
     startWifiPortal();
   } else {
     beginWifiConnectAttempt();
@@ -34,53 +29,31 @@ void ConnectivityManager::begin(DeviceConfig &config, ConnectivityEvents &events
 
 void ConnectivityManager::loop() {
   handleWifi();
-  handleMqtt();
 }
 
 bool ConnectivityManager::isWifiWaiting() const {
   return m_wifiPortalActive || !m_wifiConnected;
 }
 
-bool ConnectivityManager::isMqttConnected() {
-  return m_mqttClient.connected();
+bool ConnectivityManager::isApiReady() const {
+  return m_wifiConnected && !m_wifiPortalActive && WiFi.status() == WL_CONNECTED;
 }
 
 int ConnectivityManager::wifiRssi() const {
   return WiFi.RSSI();
 }
 
-void ConnectivityManager::refreshSubscriptions() {
-  if (!m_mqttClient.connected()) {
-    return;
-  }
-
-  subscribeRegistrationTopics();
-  subscribeSetupTopics();
+bool ConnectivityManager::getJson(const char *path, JsonDocument &response) {
+  return requestJson("GET", path, nullptr, &response);
 }
 
-bool ConnectivityManager::publishDocument(const char *topic, JsonDocument &document) {
-  if (!m_mqttClient.connected()) {
-    return false;
-  }
-
-  char payload[kPayloadLength];
-  const size_t length = serializeJson(document, payload, sizeof(payload));
-  if (length == 0 || length >= sizeof(payload)) {
-    return false;
-  }
-
-  return m_mqttClient.publish(topic, payload);
+bool ConnectivityManager::postJson(const char *path, JsonDocument &request, JsonDocument *response) {
+  return requestJson("POST", path, &request, response);
 }
 
 void ConnectivityManager::portalConfigCallback() {
   if (s_instance) {
     s_instance->m_portalConfigDirty = true;
-  }
-}
-
-void ConnectivityManager::mqttCallback(char *topic, byte *payload, unsigned int length) {
-  if (s_instance) {
-    s_instance->handleMqttMessage(topic, payload, length);
   }
 }
 
@@ -93,25 +66,16 @@ void ConnectivityManager::attachPortalParametersIfNeeded() {
   m_wifiManager.setSaveConfigCallback(ConnectivityManager::portalConfigCallback);
   m_wifiManager.setSaveParamsCallback(ConnectivityManager::portalConfigCallback);
   m_wifiManager.setBreakAfterConfig(true);
-  m_wifiManager.addParameter(&m_mqttHostParameter);
-  m_wifiManager.addParameter(&m_mqttPortParameter);
-  m_wifiManager.addParameter(&m_mqttUserParameter);
-  m_wifiManager.addParameter(&m_mqttPasswordParameter);
+  m_wifiManager.addParameter(&m_apiBaseUrlParameter);
   m_portalParametersAttached = true;
 }
 
 void ConnectivityManager::syncPortalBuffersFromConfig() {
-  copyCString(m_portalMqttHost, m_config->mqttHost);
-  snprintf(m_portalMqttPort, sizeof(m_portalMqttPort), "%u", m_config->mqttPort);
-  copyCString(m_portalMqttUser, m_config->mqttUser);
-  copyCString(m_portalMqttPassword, m_config->mqttPassword);
+  copyCString(m_portalApiBaseUrl, m_config->apiBaseUrl);
 }
 
 void ConnectivityManager::applyPortalBuffersToConfig() {
-  copyCString(m_config->mqttHost, m_portalMqttHost);
-  copyCString(m_config->mqttUser, m_portalMqttUser);
-  copyCString(m_config->mqttPassword, m_portalMqttPassword);
-  m_config->mqttPort = static_cast<uint16_t>(atoi(m_portalMqttPort));
+  copyCString(m_config->apiBaseUrl, m_portalApiBaseUrl);
   sanitizeConfig(*m_config);
 }
 
@@ -149,7 +113,6 @@ void ConnectivityManager::onWifiDisconnected() {
 
   m_wifiConnected = false;
   m_wifiAttemptStartedAtMs = 0;
-  m_mqttClient.disconnect();
   Serial.println(F("Wi-Fi disconnected"));
 }
 
@@ -182,7 +145,7 @@ void ConnectivityManager::handleWifi() {
 
   onWifiDisconnected();
 
-  if (m_config->mqttHost[0] == '\0' || WiFi.SSID().length() == 0) {
+  if (WiFi.SSID().length() == 0) {
     startWifiPortal();
     return;
   }
@@ -197,96 +160,85 @@ void ConnectivityManager::handleWifi() {
   }
 }
 
-void ConnectivityManager::handleMqtt() {
-  if (WiFi.status() != WL_CONNECTED) {
-    if (m_mqttClient.connected()) {
-      m_mqttClient.disconnect();
-    }
-    return;
+bool ConnectivityManager::requestJson(const char *method, const char *path, JsonDocument *request, JsonDocument *response) {
+  if (!isApiReady() || !method || !path) {
+    return false;
   }
 
-  if (!m_mqttClient.connected()) {
-    if (millis() - m_lastMqttConnectAttemptAtMs >= kMqttReconnectIntervalMs) {
-      m_lastMqttConnectAttemptAtMs = millis();
-      connectMqtt();
-    }
-    return;
+  if (response) {
+    response->clear();
   }
 
-  m_mqttClient.loop();
-}
-
-bool ConnectivityManager::connectMqtt() {
-  if (m_config->mqttHost[0] == '\0') {
+  String url;
+  if (!buildUrl(path, url)) {
     return false;
   }
 
   m_tlsClient.setBufferSizes(512, 512);
   m_tlsClient.setInsecure();
 
-  m_mqttClient.setServer(m_config->mqttHost, m_config->mqttPort);
-  m_mqttClient.setBufferSize(kPayloadLength);
-  m_mqttClient.setKeepAlive(20);
-  m_mqttClient.setSocketTimeout(10);
+  HTTPClient http;
+  http.setTimeout(kHttpTimeoutMs);
+  http.setReuse(false);
 
-  char clientId[48];
-  snprintf(clientId, sizeof(clientId), "impact-%06X", ESP.getChipId());
-
-  bool connected = false;
-  if (m_config->mqttUser[0] != '\0') {
-    connected = m_mqttClient.connect(clientId, m_config->mqttUser, m_config->mqttPassword);
-  } else {
-    connected = m_mqttClient.connect(clientId);
-  }
-
-  if (!connected) {
+  if (!http.begin(m_tlsClient, url)) {
+    Serial.println(F("HTTPS begin failed"));
     return false;
   }
 
-  subscribeRegistrationTopics();
-  subscribeSetupTopics();
-  Serial.println(F("MQTT connected"));
+  int statusCode = -1;
+  String responseBody;
+
+  if (strcmp(method, "GET") == 0) {
+    statusCode = http.GET();
+  } else if (strcmp(method, "POST") == 0) {
+    http.addHeader("Content-Type", "application/json");
+
+    String payload;
+    if (request) {
+      serializeJson(*request, payload);
+    }
+    statusCode = http.POST(payload);
+  } else {
+    http.end();
+    return false;
+  }
+
+  if (statusCode > 0) {
+    responseBody = http.getString();
+  }
+  http.end();
+
+  if (statusCode < 200 || statusCode >= 300) {
+    Serial.printf("HTTPS %s %s failed: %d\n", method, path, statusCode);
+    return false;
+  }
+
+  if (response && responseBody.length() > 0) {
+    const DeserializationError error = deserializeJson(*response, responseBody);
+    if (error) {
+      Serial.printf("HTTPS %s %s invalid JSON: %s\n", method, path, error.c_str());
+      response->clear();
+      return false;
+    }
+  }
+
   return true;
 }
 
-void ConnectivityManager::subscribeRegistrationTopics() {
-  m_mqttClient.subscribe("device/register/#");
-  m_mqttClient.subscribe("server/register/#");
-}
-
-void ConnectivityManager::subscribeSetupTopics() {
-  if (m_config->uuid[0] == '\0') {
-    return;
+bool ConnectivityManager::buildUrl(const char *path, String &url) const {
+  if (!m_config || !path || path[0] == '\0') {
+    return false;
   }
 
-  char topic[kTopicLength];
-  snprintf(topic, sizeof(topic), "device/%s/setup", m_config->uuid);
-  m_mqttClient.subscribe(topic);
-
-  snprintf(topic, sizeof(topic), "server/%s/config", m_config->uuid);
-  m_mqttClient.subscribe(topic);
-
-  snprintf(topic, sizeof(topic), "server/%s/command", m_config->uuid);
-  m_mqttClient.subscribe(topic);
-}
-
-void ConnectivityManager::handleMqttMessage(char *topic, byte *payload, unsigned int length) {
-  StaticJsonDocument<384> document;
-  const DeserializationError error = deserializeJson(document, payload, length);
-  if (error) {
-    return;
+  url = m_config->apiBaseUrl;
+  if (url.isEmpty()) {
+    return false;
   }
 
-  const JsonObjectConst root = document.as<JsonObjectConst>();
-  const char *message = root["message"] | "";
-
-  if (m_config->uuid[0] == '\0') {
-    m_events->onRegistrationMessage(root);
-    return;
+  if (path[0] != '/') {
+    url += '/';
   }
-
-  if (strstr(topic, "/setup") != nullptr || strstr(topic, "/config") != nullptr ||
-      equalsIgnoreCase(message, "setup") || equalsIgnoreCase(message, "SetUp")) {
-    m_events->onSetupMessage(root);
-  }
+  url += path;
+  return true;
 }

@@ -13,11 +13,11 @@ class SerialDebugBridge {
   void loop();
 
   bool isWifiWaiting() const;
-  bool isMqttConnected();
+  bool isApiReady() const;
   int wifiRssi() const;
 
-  void refreshSubscriptions();
-  bool publishDocument(const char *topic, JsonDocument &document);
+  bool getJson(const char *path, JsonDocument &response);
+  bool postJson(const char *path, JsonDocument &request, JsonDocument *response = nullptr);
 
  private:
   void handleIncomingLine(const String &line);
