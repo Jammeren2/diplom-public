@@ -32,7 +32,7 @@ bool SerialDebugBridge::isWifiWaiting() const {
   return false;
 }
 
-bool SerialDebugBridge::isMqttConnected() {
+bool SerialDebugBridge::isApiReady() const {
   return true;
 }
 
@@ -40,13 +40,27 @@ int SerialDebugBridge::wifiRssi() const {
   return 0;
 }
 
-void SerialDebugBridge::refreshSubscriptions() {}
+bool SerialDebugBridge::getJson(const char *path, JsonDocument &response) {
+  response.clear();
+  StaticJsonDocument<256> envelope;
+  envelope["transport"] = "serial";
+  envelope["method"] = "GET";
+  envelope["path"] = path;
+  serializeJson(envelope, Serial);
+  Serial.println();
+  return true;
+}
 
-bool SerialDebugBridge::publishDocument(const char *topic, JsonDocument &document) {
+bool SerialDebugBridge::postJson(const char *path, JsonDocument &request, JsonDocument *response) {
+  if (response) {
+    response->clear();
+  }
+
   StaticJsonDocument<768> envelope;
   envelope["transport"] = "serial";
-  envelope["topic"] = topic;
-  envelope["payload"].set(document.as<JsonVariantConst>());
+  envelope["method"] = "POST";
+  envelope["path"] = path;
+  envelope["payload"].set(request.as<JsonVariantConst>());
   serializeJson(envelope, Serial);
   Serial.println();
   return true;
@@ -67,7 +81,7 @@ void SerialDebugBridge::handleIncomingLine(const String &line) {
 
   JsonObjectConst root = document.as<JsonObjectConst>();
   JsonVariantConst payloadVariant = root["payload"];
-  const char *topic = root["topic"] | "";
+  const char *path = root["path"] | root["topic"] | "";
   if (!payloadVariant.isNull() && payloadVariant.is<JsonObjectConst>()) {
     root = payloadVariant.as<JsonObjectConst>();
   }
@@ -78,8 +92,8 @@ void SerialDebugBridge::handleIncomingLine(const String &line) {
     return;
   }
 
-  if (equalsIgnoreCase(message, "setup") || equalsIgnoreCase(message, "SetUp") || strstr(topic, "/setup") != nullptr ||
-      strstr(topic, "/config") != nullptr) {
+  if (equalsIgnoreCase(message, "setup") || equalsIgnoreCase(message, "SetUp") || strstr(path, "/setup") != nullptr ||
+      strstr(path, "/config") != nullptr) {
     m_events->onSetupMessage(root);
   }
 }

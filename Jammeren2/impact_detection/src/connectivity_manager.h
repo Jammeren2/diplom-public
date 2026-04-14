@@ -3,8 +3,8 @@
 #include <Arduino.h>
 
 #include <ArduinoJson.h>
+#include <ESP8266HTTPClient.h>
 #include <ESP8266WiFi.h>
-#include <PubSubClient.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <WiFiManager.h>
 
@@ -19,15 +19,14 @@ class ConnectivityManager {
   void loop();
 
   bool isWifiWaiting() const;
-  bool isMqttConnected();
+  bool isApiReady() const;
   int wifiRssi() const;
 
-  void refreshSubscriptions();
-  bool publishDocument(const char *topic, JsonDocument &document);
+  bool getJson(const char *path, JsonDocument &response);
+  bool postJson(const char *path, JsonDocument &request, JsonDocument *response = nullptr);
 
  private:
   static void portalConfigCallback();
-  static void mqttCallback(char *topic, byte *payload, unsigned int length);
 
   void attachPortalParametersIfNeeded();
   void syncPortalBuffersFromConfig();
@@ -37,11 +36,8 @@ class ConnectivityManager {
   void onWifiConnected();
   void onWifiDisconnected();
   void handleWifi();
-  void handleMqtt();
-  bool connectMqtt();
-  void subscribeRegistrationTopics();
-  void subscribeSetupTopics();
-  void handleMqttMessage(char *topic, byte *payload, unsigned int length);
+  bool requestJson(const char *method, const char *path, JsonDocument *request, JsonDocument *response);
+  bool buildUrl(const char *path, String &url) const;
 
   static ConnectivityManager *s_instance;
 
@@ -49,20 +45,11 @@ class ConnectivityManager {
   ConnectivityEvents *m_events = nullptr;
 
   BearSSL::WiFiClientSecure m_tlsClient;
-  PubSubClient m_mqttClient;
   WiFiManager m_wifiManager;
 
-  char m_portalMqttHost[kMqttHostLength] = "";
-  char m_portalMqttPort[8] = "8883";
-  char m_portalMqttUser[kMqttUserLength] = "";
-  char m_portalMqttPassword[kMqttPasswordLength] = "";
+  char m_portalApiBaseUrl[kApiBaseUrlLength] = "";
+  WiFiManagerParameter m_apiBaseUrlParameter;
 
-  WiFiManagerParameter m_mqttHostParameter;
-  WiFiManagerParameter m_mqttPortParameter;
-  WiFiManagerParameter m_mqttUserParameter;
-  WiFiManagerParameter m_mqttPasswordParameter;
-
-  uint32_t m_lastMqttConnectAttemptAtMs = 0;
   uint32_t m_wifiAttemptStartedAtMs = 0;
 
   bool m_wifiPortalActive = false;

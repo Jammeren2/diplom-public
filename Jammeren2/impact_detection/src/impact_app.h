@@ -31,6 +31,7 @@ class ImpactApp : public ConnectivityEvents {
   void publishRegistration();
   void publishHeartbeat();
   void publishImpactEvent(ImpactLevel level, float accelMagnitudeG);
+  void pollRemoteSetup();
   void printStatus();
   float readBatteryVoltage() const;
   uint32_t currentRegistrationHash() const;
@@ -48,6 +49,7 @@ class ImpactApp : public ConnectivityEvents {
   uint32_t m_lastHeartbeatAtMs = 0;
   uint32_t m_lastRegisterAtMs = 0;
   uint32_t m_lastImpactPublishAtMs = 0;
+  uint32_t m_lastConfigPollAtMs = 0;
   uint32_t m_lastStatusLogAtMs = 0;
   bool m_debugRegistrationPublished = false;
 };

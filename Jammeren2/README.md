@@ -4,10 +4,10 @@
 
 ## 🏗 Архитектура системы
 Проект разбит на четыре ключевых модуля:
-*   **Hardware**: Устройства на базе ESP8266/ESP32, собирающие данные через WiFi.
-*   **Backend**: Обработка MQTTS запросов от устройств, API для фронтенда.
-*   **Database**: Хранение истории измерений и событий.
-*   **Frontend**: Дашборд для мониторинга состояния устройств в реальном времени.
+*   **Hardware**: Устройства на базе ESP8266/ESP32, собирающие данные и передающие их по HTTPS.
+*   **Backend**: REST API (HTTPS) для приема данных от устройств, управления конфигурацией и обслуживания фронтенда.
+*   **Database**: PostgreSQL для хранения истории измерений, событий и параметров устройств.
+*   **Frontend**: React-дашборд для мониторинга состояния и управления системой в реальном времени.
 
 ## 🛠 Описание устройств
 
@@ -21,54 +21,52 @@
 ### 2. Датчик качества воздуха (Air Quality Station)
 Многофункциональная станция для контроля параметров микроклимата.
 *   **База**: ESP32-C3
-*   **Сенсоры**: Температура, влажность, атмосферное давление и качество воздуха (датчики серии MQ).
+*   **Сенсоры**: BME280 (T, H, P) и серия MQ (качество воздуха).
 *   **Функции**: Детекция газов, мониторинг комфорта в помещении.
 
-## 🔗 Протокол связи — MQTTS
-Устройства взаимодействуют с сервером по протоколу **MQTTS** (MQTT over TLS, порт 8883) — шифрованное соединение поверх стандартного MQTT.
+## 🔗 Протокол связи — HTTPS
+Устройства взаимодействуют с сервером по протоколу **HTTPS** (TLS/SSL). Обмен данными происходит в формате JSON через REST API.
 
 ```
-┌──────────────┐       MQTTS (TLS)        ┌──────────────────┐
-│  Impact      │ ◄─────────────────────►  │                  │
-│  Sensor      │   topic: device/impact/* │   MQTT Broker    │
-│  (Wemos D1)  │                          │   (Mosquitto)    │
-└──────────────┘                          │                  │
-                                          │   port: 8883     │
-┌──────────────┐       MQTTS (TLS)        │   TLS: cert/key  │
-│  Air Quality │ ◄─────────────────────►  │                  │
-│  Station     │   topic: device/air/*    └────────┬─────────┘
-│  (ESP32-C3)  │                                   │
-└──────────────┘                                   │ subscribe
-                                          ┌────────▼─────────┐
-                                          │   Backend API    │
-                                          │   (обработка +   │
-                                          │    хранение)     │
-                                          └────────┬─────────┘
-                                                   │ REST API
-                                          ┌────────▼─────────┐
-                                          │   Frontend       │
-                                          │   (Dashboard)    │
-                                          └──────────────────┘
+┌──────────────┐          HTTPS (POST)           ┌──────────────────┐
+│  Impact      │ ──────────────────────────────► │                  │
+│  Sensor      │      /api/v1/impact/event       │   Backend API    │
+│  (Wemos D1)  │ ◄────────────────────────────── │    (FastAPI)     │
+└──────────────┘          HTTPS (GET)            │                  │
+                      /api/v1/devices/config     │    Port: 443     │
+                                                 │   TLS: OpenSSL   │
+┌──────────────┐          HTTPS (POST)           │                  │
+│  Air Quality │ ──────────────────────────────► │                  │
+│  Station     │       /api/v1/air/data          └────────┬─────────┘
+│  (ESP32-C3)  │                                          │
+└──────────────┘                                          │ SQL
+                                                 ┌────────▼─────────┐
+                                                 │   PostgreSQL     │
+                                                 │    (Database)    │
+                                                 └────────┬─────────┘
+                                                          │ REST API
+                                                 ┌────────▼─────────┐
+                                                 │   Frontend       │
+                                                 │   (Dashboard)    │
+                                                 └──────────────────┘
 ```
 
-### Структура MQTT-топиков
-| Топик | Направление | Описание |
+### API Эндпоинты (Устройства)
+| Метод | Эндпоинт | Описание |
 |---|---|---|
-| `device/{id}/impact/event` | Device → Server | Событие удара (ускорение, timestamp) |
-| `device/{id}/impact/status` | Device → Server | Статус устройства (батарея, uptime) |
-| `device/{id}/air/data` | Device → Server | Показания датчиков (T, H, P, MQ) |
-| `device/{id}/air/status` | Device → Server | Статус станции |
-| `server/{id}/config` | Server → Device | Конфигурация (порог удара, интервал) |
-| `server/{id}/command` | Server → Device | Команды (перезагрузка, OTA, LED) |
+| `POST` | `/api/v1/register` | Регистрация устройства (тип, hash CRC32) |
+| `POST` | `/api/v1/heartbeat` | Состояние устройства (vbat, RSSI, uptime) |
+| `POST` | `/api/v1/impact` | Передача данных о событии удара |
+| `POST` | `/api/v1/air/data` | Передача показаний (T, H, P, Air Quality) |
+| `GET` | `/api/v1/devices/{uuid}/config` | Получение удаленной конфигурации (пороги, частота) |
 
 ## 💻 Стек технологий
 | Слой | Технологии |
 |---|---|
-| **Hardware** | Arduino (C++), PubSubClient / AsyncMQTT_ESP32 |
-| **Связь** | MQTTS (TLS, порт 8883), WiFi |
-| **MQTT Broker** | Mosquitto (с TLS-сертификатами) |
-| **Backend** | Python / Node.js |
-| **Frontend** | React / TailWind |
+| **Hardware** | Arduino (C++), HTTPClient, WiFiManager |
+| **Связь** | HTTPS (TLS 1.2), WiFi |
+| **Backend** | Python (FastAPI / SQLAlchemy) |
+| **Frontend** | React / Tailwind CSS |
 | **Database** | PostgreSQL |
 
 ---

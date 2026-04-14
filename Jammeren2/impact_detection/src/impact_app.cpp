@@ -9,9 +9,10 @@ constexpr uint8_t kBatteryPin = A0;
 constexpr float kBatteryScale = 5.0f / 1023.0f;
 
 constexpr char kDeviceType[] = "ImpactDetector";
-constexpr char kRegisterTopic[] = "device/register";
+constexpr char kRegisterPath[] = "/devices/register";
 
 constexpr uint32_t kHeartbeatIntervalMs = 5000;
+constexpr uint32_t kConfigPollIntervalMs = 5000;
 constexpr uint32_t kRegisterRetryIntervalMs = 5000;
 constexpr uint32_t kImpactThrottleMs = 200;
 constexpr uint32_t kStatusLogIntervalMs = 1000;
@@ -78,7 +79,7 @@ void ImpactApp::onRegistrationMessage(JsonObjectConst root) {
 
   copyCString(m_config.uuid, uuid);
   m_configStore.save(m_config);
-  m_connectivity.refreshSubscriptions();
+  pollRemoteSetup();
   publishHeartbeat();
 
   Serial.print(F("Device UUID assigned: "));
@@ -173,7 +174,7 @@ void ImpactApp::pollImu() {
 }
 
 void ImpactApp::handleProtocol() {
-  if (!m_connectivity.isMqttConnected()) {
+  if (!m_connectivity.isApiReady()) {
     return;
   }
 
@@ -194,18 +195,29 @@ void ImpactApp::handleProtocol() {
   if (millis() - m_lastHeartbeatAtMs >= kHeartbeatIntervalMs) {
     publishHeartbeat();
   }
+
+  if (millis() - m_lastConfigPollAtMs >= kConfigPollIntervalMs) {
+    pollRemoteSetup();
+  }
 }
 
 void ImpactApp::publishRegistration() {
-  StaticJsonDocument<384> document;
-  document["status"] = "ok";
-  document["message"] = "register";
-  JsonObject data = document.createNestedObject("data");
+  StaticJsonDocument<384> request;
+  request["status"] = "ok";
+  request["message"] = "register";
+  JsonObject data = request.createNestedObject("data");
   data["type"] = kDeviceType;
   data["hash"] = currentRegistrationHash();
+  data["chip_id"] = ESP.getChipId();
+  data["api_base_url"] = m_config.apiBaseUrl;
 
-  if (m_connectivity.publishDocument(kRegisterTopic, document)) {
+  StaticJsonDocument<384> response;
+  if (m_connectivity.postJson(kRegisterPath, request, &response)) {
     m_lastRegisterAtMs = millis();
+    const JsonObjectConst root = response.as<JsonObjectConst>();
+    if (!root.isNull()) {
+      onRegistrationMessage(root);
+    }
   }
 }
 
@@ -214,15 +226,15 @@ void ImpactApp::publishHeartbeat() {
     return;
   }
 
-  char topic[kTopicLength];
-  snprintf(topic, sizeof(topic), "device/%s/impact/status", m_config.uuid);
+  char path[kApiPathLength];
+  snprintf(path, sizeof(path), "/devices/%s/heartbeat", m_config.uuid);
 
-  StaticJsonDocument<384> document;
-  document["status"] = "ok";
-  document["message"] = "heartbeat";
-  document["uuid"] = m_config.uuid;
+  StaticJsonDocument<384> request;
+  request["status"] = "ok";
+  request["message"] = "heartbeat";
+  request["uuid"] = m_config.uuid;
 
-  JsonObject data = document.createNestedObject("data");
+  JsonObject data = request.createNestedObject("data");
   data["vbat"] = readBatteryVoltage();
   data["rssi"] = m_connectivity.wifiRssi();
   data["uptime_ms"] = millis();
@@ -232,7 +244,7 @@ void ImpactApp::publishHeartbeat() {
   data["buzzer_enabled"] = m_config.buzzerEnabled;
   data["temp_c"] = m_lastTemperatureC;
 
-  if (m_connectivity.publishDocument(topic, document)) {
+  if (m_connectivity.postJson(path, request)) {
     m_lastHeartbeatAtMs = millis();
   }
 }
@@ -246,22 +258,42 @@ void ImpactApp::publishImpactEvent(ImpactLevel level, float accelMagnitudeG) {
     return;
   }
 
-  char topic[kTopicLength];
-  snprintf(topic, sizeof(topic), "device/%s/impact/event", m_config.uuid);
+  char path[kApiPathLength];
+  snprintf(path, sizeof(path), "/devices/%s/impacts", m_config.uuid);
 
-  StaticJsonDocument<384> document;
-  document["status"] = "ok";
-  document["message"] = "impact";
-  document["uuid"] = m_config.uuid;
+  StaticJsonDocument<384> request;
+  request["status"] = "ok";
+  request["message"] = "impact";
+  request["uuid"] = m_config.uuid;
 
-  JsonObject data = document.createNestedObject("data");
+  JsonObject data = request.createNestedObject("data");
   data["level"] = level == ImpactLevel::Strong ? "strong" : "light";
   data["accel"] = accelMagnitudeG;
   data["vbat"] = readBatteryVoltage();
   data["uptime_ms"] = millis();
 
-  if (m_connectivity.publishDocument(topic, document)) {
+  if (m_connectivity.postJson(path, request)) {
     m_lastImpactPublishAtMs = millis();
+  }
+}
+
+void ImpactApp::pollRemoteSetup() {
+  if (m_config.uuid[0] == '\0') {
+    return;
+  }
+
+  char path[kApiPathLength];
+  snprintf(path, sizeof(path), "/devices/%s/config", m_config.uuid);
+
+  StaticJsonDocument<384> response;
+  if (!m_connectivity.getJson(path, response)) {
+    return;
+  }
+
+  m_lastConfigPollAtMs = millis();
+  const JsonObjectConst root = response.as<JsonObjectConst>();
+  if (!root.isNull()) {
+    onSetupMessage(root);
   }
 }
 
@@ -274,13 +306,13 @@ void ImpactApp::printStatus() {
 #if defined(IMPACT_DEBUG_SERIAL) && IMPACT_DEBUG_SERIAL
   const char *transportName = "serial";
 #else
-  const char *transportName = "mqtt";
+  const char *transportName = "https";
 #endif
 
   Serial.printf(
       "wifi=%s link=%s accel=%.2fg temp=%.2fC vbat=%.2fV uuid=%s\n",
       m_connectivity.isWifiWaiting() ? "wait" : "up",
-      m_connectivity.isMqttConnected() ? transportName : "down",
+      m_connectivity.isApiReady() ? transportName : "down",
       m_lastAccelMagnitudeG,
       m_lastTemperatureC,
       readBatteryVoltage(),
