@@ -88,3 +88,36 @@ git push origin <your-branch>
 - Проверьте, что файл лежит именно по пути `.github/workflows/backend-tests.yml`.
 - Убедитесь, что Actions не отключены в настройках репозитория.
 - Если используете другой git-хостинг, workflow нужно адаптировать под его CI-систему.
+
+## Docker запуск backend
+
+В каталоге `Public/backend` теперь есть:
+
+- `Dockerfile` — образ backend.
+- `docker-compose.yml` — запуск только API, без контейнера базы данных.
+
+Перед запуском создайте `.env` рядом с `docker-compose.yml` и задайте минимум:
+
+```env
+DATABASE_URL=postgresql+asyncpg://user:password@host:5432/dbname
+SECRET_KEY=change-me-before-production
+BACKEND_PORT=8000
+```
+
+Запуск:
+
+```powershell
+cd Public/backend
+docker compose up --build -d
+```
+
+Что делает контейнер:
+
+- ставит Python-зависимости;
+- применяет `alembic upgrade head`;
+- запускает `uvicorn main:app --host 0.0.0.0 --port 8000`.
+
+После старта API будет доступен на:
+
+- `http://localhost:8000`
+- `http://localhost:8000/docs`
