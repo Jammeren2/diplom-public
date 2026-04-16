@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.telemetry import ImpactEventRead, SensorDataRead
+
+
+class DeviceRegisterRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",
+        json_schema_extra={
+            "example": {
+                "type": "ImpactDetector",
+                "hash": 12345678,
+            }
+        },
+    )
+
+    type: str = Field(..., min_length=3, max_length=64, description="Device type identifier, for example ImpactDetector")
+    hash: int | str = Field(..., description="Hardware CRC32 hash used during claim flow")
+
+
+class DeviceAuthRequest(BaseModel):
+    device_uuid: UUID = Field(..., description="Previously assigned UUID of the device")
+    hardware_hash: int | str = Field(..., description="Current device hardware hash")
+    next_hardware_hash: int | str | None = Field(
+        None,
+        description="Optional replacement hash if Wi-Fi credentials changed",
+    )
+
+
+class DeviceClaimRequest(BaseModel):
+    ssid: str = Field(..., min_length=1, max_length=128, description="Wi-Fi SSID used to compute CRC32 hash")
+    password_length: int = Field(..., ge=0, le=128, description="Length of Wi-Fi password used to compute CRC32")
+    device_name: str | None = Field(None, min_length=1, max_length=128, description="Optional user-defined device name")
+
+
+class DeviceTokenResponse(BaseModel):
+    device_uuid: UUID
+    access_token: str
+    token_type: str = "bearer"
+    access_expires_in: int
+
+
+class DeviceRegistrationSuccess(BaseModel):
+    uuid: UUID
+    access_token: str
+    token_type: str = "bearer"
+    access_expires_in: int
+
+
+class DeviceRegistrationPending(BaseModel):
+    uuid: UUID
+    claim_status: str
+
+
+class DeviceListItem(BaseModel):
+    uuid: UUID
+    name: str
+    device_type: str
+    hardware_hash: str
+    access_level: str
+    is_authorized: bool
+    battery_level: Decimal | None
+    last_seen: datetime | None
+    created_at: datetime
+    configuration: dict[str, Any]
+    last_status_payload: dict[str, Any]
+
+
+class DeviceClaimResponse(BaseModel):
+    device: DeviceListItem
+
+
+class DeviceConfigResponse(BaseModel):
+    device_uuid: UUID
+    device_type: str
+    configuration: dict[str, Any]
+
+
+class DeviceConfigUpdateRequest(BaseModel):
+    imu_freq: int | None = Field(None, ge=1, le=1000, description="Impact detector IMU polling frequency in Hz")
+    light_threshold_g: float | None = Field(None, gt=0, description="Threshold for light impact")
+    strong_threshold_g: float | None = Field(None, gt=0, description="Threshold for strong impact")
+    buzzer_enabled: bool | None = Field(None, description="Enable buzzer for strong impacts")
+    sample_interval_ms: int | None = Field(None, ge=100, le=600000, description="Air station sample interval")
+    publish_interval_ms: int | None = Field(None, ge=100, le=600000, description="Air station publish interval")
+    status_interval_ms: int | None = Field(None, ge=100, le=600000, description="Air station status interval")
+    mq_enabled_mask: int | None = Field(None, ge=0, le=255, description="Bitmask of enabled MQ sensors")
+    battery_divider_ratio: float | None = Field(None, gt=0, description="Battery divider ratio")
+    battery_empty_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 0 percent")
+    battery_full_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 100 percent")
+
+    @model_validator(mode="after")
+    def validate_payload(self) -> "DeviceConfigUpdateRequest":
+        if not self.model_dump(exclude_none=True):
+            raise ValueError("At least one configuration field must be provided")
+        return self
+
+
+class DeviceDetail(DeviceListItem):
+    registration_payload: dict[str, Any]
+    recent_impacts: list[ImpactEventRead]
+    recent_sensor_data: list[SensorDataRead]

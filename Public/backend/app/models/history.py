@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -39,6 +40,12 @@ class SensorData(Base):
     gas_level: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     vbat: Mapped[Decimal | None] = mapped_column(Numeric(6, 3), nullable=True)
     rssi: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
 
     device: Mapped["Device"] = relationship(back_populates="sensor_data")
 
@@ -65,5 +72,11 @@ class ImpactEvent(Base):
     acceleration: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False)
     severity: Mapped[str] = mapped_column(String(16), nullable=False)
     vbat: Mapped[Decimal | None] = mapped_column(Numeric(6, 3), nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
 
     device: Mapped["Device"] = relationship(back_populates="impact_events")
