@@ -27,10 +27,13 @@ class DeviceRegisterRequest(BaseModel):
 
 class DeviceAuthRequest(BaseModel):
     device_uuid: UUID = Field(..., description="Previously assigned UUID of the device")
-    hardware_hash: int | str = Field(..., description="Current device hardware hash")
+    hardware_hash: int | str | None = Field(
+        None,
+        description="Optional current device hardware hash kept for backward compatibility",
+    )
     next_hardware_hash: int | str | None = Field(
         None,
-        description="Optional replacement hash if Wi-Fi credentials changed",
+        description="Optional replacement hash that can be updated using only device_uuid",
     )
 
 

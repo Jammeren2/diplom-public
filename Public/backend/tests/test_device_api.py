@@ -161,7 +161,6 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
         "/api/v1/devices/auth",
         json={
             "device_uuid": device_uuid,
-            "hardware_hash": hardware_hash,
             "next_hardware_hash": "air-hash-778899-updated",
         },
     )
@@ -229,4 +228,5 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
     detail_response = await client.get(f"/api/v1/devices/{device_uuid}", headers=user_headers)
     detail_payload = assert_ok_response(detail_response)
     assert detail_payload["data"]["device_type"] == "AirQualityStation"
+    assert detail_payload["data"]["hardware_hash"] == "air-hash-778899-updated"
     assert detail_payload["data"]["recent_sensor_data"][0]["payload"]["data"]["battery_pct"] == 86

@@ -113,10 +113,6 @@ class DeviceService:
         if not device.is_authorized:
             raise ApiException(status_code=403, message="Device is not claimed yet")
 
-        normalized_hash = self.normalize_hardware_hash(payload.hardware_hash)
-        if normalized_hash != device.hardware_hash:
-            raise ApiException(status_code=401, message="Device credentials are invalid")
-
         if payload.next_hardware_hash is not None:
             new_hash = self.normalize_hardware_hash(payload.next_hardware_hash)
             await self._ensure_hardware_hash_available(session, new_hash, exclude_uuid=device.uuid)
