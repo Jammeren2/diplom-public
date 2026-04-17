@@ -16,4 +16,4 @@ services:
       DEVICE_ACCESS_TOKEN_EXPIRE_MINUTES: ${DEVICE_ACCESS_TOKEN_EXPIRE_MINUTES:-30}
     env_file: ".env"
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "3242:8000"
