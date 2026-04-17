@@ -16,11 +16,36 @@ def _as_bool(value: str | None, *, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _as_int(value: str | None, *, default: int) -> int:
+    if value is None:
+        return default
+    try:
+        return int(value.strip())
+    except ValueError:
+        return default
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     database_url: str = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
     sql_echo: bool = _as_bool(os.getenv("SQL_ECHO"))
+    app_name: str = os.getenv("APP_NAME", "Diplom Backend API")
+    app_version: str = os.getenv("APP_VERSION", "0.1.0")
+    api_v1_prefix: str = os.getenv("API_V1_PREFIX", "/api/v1")
+    secret_key: str = os.getenv("SECRET_KEY", "change-me-before-production")
+    jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
+    access_token_expire_minutes: int = _as_int(
+        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES"),
+        default=30,
+    )
+    refresh_token_expire_days: int = _as_int(
+        os.getenv("REFRESH_TOKEN_EXPIRE_DAYS"),
+        default=30,
+    )
+    device_access_token_expire_minutes: int = _as_int(
+        os.getenv("DEVICE_ACCESS_TOKEN_EXPIRE_MINUTES"),
+        default=30,
+    )
 
 
 settings = Settings()
-
