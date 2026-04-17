@@ -227,7 +227,7 @@ void ImpactApp::publishHeartbeat() {
   }
 
   char path[kApiPathLength];
-  snprintf(path, sizeof(path), "/devices/%s/heartbeat", m_config.uuid);
+  snprintf(path, sizeof(path), "/devices/%s/impact/status", m_config.uuid);
 
   StaticJsonDocument<384> request;
   request["status"] = "ok";
@@ -259,7 +259,7 @@ void ImpactApp::publishImpactEvent(ImpactLevel level, float accelMagnitudeG) {
   }
 
   char path[kApiPathLength];
-  snprintf(path, sizeof(path), "/devices/%s/impacts", m_config.uuid);
+  snprintf(path, sizeof(path), "/devices/%s/impact/event", m_config.uuid);
 
   StaticJsonDocument<384> request;
   request["status"] = "ok";

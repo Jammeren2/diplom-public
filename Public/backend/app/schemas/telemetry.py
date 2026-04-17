@@ -16,7 +16,7 @@ class DeviceEnvelope(BaseModel):
     uuid: UUID | str | None = Field(None, description="Optional device UUID echoed by firmware")
 
 
-class DeviceHeartbeatData(BaseModel):
+class ImpactStatusData(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     vbat: float | None = Field(None, description="Battery voltage in volts")
@@ -27,18 +27,10 @@ class DeviceHeartbeatData(BaseModel):
     strong_threshold_g: float | None = Field(None, gt=0, description="Current strong impact threshold")
     buzzer_enabled: bool | None = Field(None, description="Whether buzzer is enabled")
     temp_c: float | None = Field(None, description="Current temperature in Celsius")
-    sample_interval_ms: int | None = Field(None, ge=0, description="Air station sample interval")
-    publish_interval_ms: int | None = Field(None, ge=0, description="Air station publish interval")
-    status_interval_ms: int | None = Field(None, ge=0, description="Air station status interval")
-    mq_enabled_mask: int | None = Field(None, ge=0, description="Air station MQ mask")
-    mq_active: int | None = Field(None, ge=0, description="Count of active MQ channels")
-    env_sensor_ok: bool | None = Field(None, description="Whether BME sensor is operational")
-    has_battery: bool | None = Field(None, description="Whether battery telemetry is present")
-    battery_pct: int | None = Field(None, ge=0, le=100, description="Battery percentage")
 
 
-class DeviceHeartbeatRequest(DeviceEnvelope):
-    data: DeviceHeartbeatData
+class ImpactStatusRequest(DeviceEnvelope):
+    data: ImpactStatusData
 
 
 class ImpactEventData(BaseModel):
@@ -52,6 +44,26 @@ class ImpactEventData(BaseModel):
 
 class ImpactEventRequest(DeviceEnvelope):
     data: ImpactEventData
+
+
+class AirStatusData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    vbat: float | None = Field(None, description="Battery voltage in volts")
+    rssi: int | None = Field(None, description="Wi-Fi RSSI in dBm")
+    uptime_ms: int | None = Field(None, ge=0, description="Device uptime in milliseconds")
+    sample_interval_ms: int | None = Field(None, ge=0, description="Air station sample interval")
+    publish_interval_ms: int | None = Field(None, ge=0, description="Air station publish interval")
+    status_interval_ms: int | None = Field(None, ge=0, description="Air station status interval")
+    mq_enabled_mask: int | None = Field(None, ge=0, description="Air station MQ mask")
+    mq_active: int | None = Field(None, ge=0, description="Count of active MQ channels")
+    env_sensor_ok: bool | None = Field(None, description="Whether BME sensor is operational")
+    has_battery: bool | None = Field(None, description="Whether battery telemetry is present")
+    battery_pct: int | None = Field(None, ge=0, le=100, description="Battery percentage")
+
+
+class AirStatusRequest(DeviceEnvelope):
+    data: AirStatusData
 
 
 class MqReadingPayload(BaseModel):

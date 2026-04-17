@@ -10,10 +10,12 @@ from app.core.exceptions import ApiException
 from app.schemas.common import ApiResponse
 from app.schemas.telemetry import (
     AirSensorDataRequest,
-    DeviceHeartbeatRequest,
+    AirStatusRequest,
     ImpactEventRequest,
+    ImpactStatusRequest,
     TelemetryAccepted,
 )
+from app.services.devices import AIR_DEVICE_TYPE, IMPACT_DEVICE_TYPE
 from app.services.telemetry import telemetry_service
 from app.utils.responses import api_response
 
@@ -27,35 +29,45 @@ def _ensure_device_uuid_matches(path_uuid: UUID, payload_uuid: UUID | str | None
         raise ApiException(status_code=409, message="Payload UUID does not match request path")
 
 
+def _ensure_device_type(actual_type: str, expected_type: str) -> None:
+    if actual_type != expected_type:
+        raise ApiException(
+            status_code=403,
+            message=f"Endpoint is available only for {expected_type} devices",
+        )
+
+
 @router.post(
-    "/{device_uuid}/heartbeat",
+    "/{device_uuid}/impact/status",
     response_model=ApiResponse[TelemetryAccepted],
-    summary="Store device heartbeat",
+    summary="Store impact detector status heartbeat",
 )
-async def publish_heartbeat(
+async def publish_impact_status(
     device_uuid: UUID,
-    payload: DeviceHeartbeatRequest,
+    payload: ImpactStatusRequest,
     session: AsyncSession = Depends(get_db_session),
     current_device=Depends(get_current_device),
 ) -> dict:
     _ensure_device_uuid_matches(device_uuid, payload.uuid, current_device.uuid)
-    result = await telemetry_service.record_heartbeat(session, current_device, payload)
-    return api_response("ok", "Heartbeat stored", result.model_dump())
+    _ensure_device_type(current_device.device_type.name, IMPACT_DEVICE_TYPE)
+    result = await telemetry_service.record_impact_status(session, current_device, payload)
+    return api_response("ok", "Impact detector status stored", result.model_dump())
 
 
 @router.post(
-    "/{device_uuid}/impacts",
+    "/{device_uuid}/impact/event",
     response_model=ApiResponse[TelemetryAccepted],
     summary="Store impact event",
 )
-async def publish_impact(
+async def publish_impact_event(
     device_uuid: UUID,
     payload: ImpactEventRequest,
     session: AsyncSession = Depends(get_db_session),
     current_device=Depends(get_current_device),
 ) -> dict:
     _ensure_device_uuid_matches(device_uuid, payload.uuid, current_device.uuid)
-    result = await telemetry_service.record_impact(session, current_device, payload)
+    _ensure_device_type(current_device.device_type.name, IMPACT_DEVICE_TYPE)
+    result = await telemetry_service.record_impact_event(session, current_device, payload)
     return api_response("ok", "Impact event stored", result.model_dump())
 
 
@@ -71,6 +83,7 @@ async def publish_air_data(
     current_device=Depends(get_current_device),
 ) -> dict:
     _ensure_device_uuid_matches(device_uuid, payload.uuid, current_device.uuid)
+    _ensure_device_type(current_device.device_type.name, AIR_DEVICE_TYPE)
     result = await telemetry_service.record_air_data(session, current_device, payload)
     return api_response("ok", "Air data stored", result.model_dump())
 
@@ -82,10 +95,11 @@ async def publish_air_data(
 )
 async def publish_air_status(
     device_uuid: UUID,
-    payload: DeviceHeartbeatRequest,
+    payload: AirStatusRequest,
     session: AsyncSession = Depends(get_db_session),
     current_device=Depends(get_current_device),
 ) -> dict:
     _ensure_device_uuid_matches(device_uuid, payload.uuid, current_device.uuid)
-    result = await telemetry_service.record_heartbeat(session, current_device, payload)
+    _ensure_device_type(current_device.device_type.name, AIR_DEVICE_TYPE)
+    result = await telemetry_service.record_air_status(session, current_device, payload)
     return api_response("ok", "Air station status stored", result.model_dump())

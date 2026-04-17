@@ -258,3 +258,52 @@
 
 - [Электронные компоненты в наличии (Google Sheets)](https://docs.google.com/spreadsheets/d/REDACTED/edit?usp=sharing)
 - [Coolify](https://coolify.jammeren2.example.com/)
+
+
+
+
+
+
+
+
+2416391255
+
+01a554d7-102d-4144-938a-7d39166da088
+
+
+
+{
+  "status": "ok",
+  "message": "Device claimed successfully",
+  "data": {
+    "device": {
+      "uuid": "01a554d7-102d-4144-938a-7d39166da088",
+      "name": "string",
+      "device_type": "ImpactDetector",
+      "hardware_hash": "2416391255",
+      "access_level": "owner",
+      "is_authorized": true,
+      "battery_level": null,
+      "last_seen": null,
+      "created_at": "2026-04-16T23:30:48.684532Z",
+      "configuration": {
+        "imu_freq": 100,
+        "buzzer_enabled": true,
+        "light_threshold_g": 1.25,
+        "strong_threshold_g": 3
+      },
+      "last_status_payload": {}
+    }
+  }
+}
+
+{
+  "status": "ok",
+  "message": "Device authenticated",
+  "data": {
+    "device_uuid": "01a554d7-102d-4144-938a-7d39166da088",
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMWE1NTRkNy0xMDJkLTQxNDQtOTM4YS03ZDM5MTY2ZGEwODgiLCJzY29wZSI6ImRldmljZSIsInR5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3NzYzODIzMzYsImV4cCI6MTc3NjM4NDEzNiwiZGV2aWNlX3R5cGUiOiJJbXBhY3REZXRlY3RvciJ9.9gQIFenfAfe7Eggj84e98Ht23UOPeSjFZcRHUOICIt8",
+    "token_type": "bearer",
+    "access_expires_in": 1800
+  }
+}

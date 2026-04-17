@@ -53,7 +53,7 @@ async def test_impact_device_claim_config_and_telemetry_flow(client: AsyncClient
     assert device_data["access_expires_in"] == 1800
 
     heartbeat_response = await client.post(
-        f"/api/v1/devices/{device_uuid}/heartbeat",
+        f"/api/v1/devices/{device_uuid}/impact/status",
         headers=device_headers,
         json={
             "status": "ok",
@@ -74,7 +74,7 @@ async def test_impact_device_claim_config_and_telemetry_flow(client: AsyncClient
     assert_ok_response(heartbeat_response)
 
     impact_response = await client.post(
-        f"/api/v1/devices/{device_uuid}/impacts",
+        f"/api/v1/devices/{device_uuid}/impact/event",
         headers=device_headers,
         json={
             "status": "ok",
@@ -167,6 +167,27 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
     auth_payload = assert_ok_response(auth_response)
     device_headers = build_auth_headers(auth_payload["data"]["access_token"])
     assert auth_payload["data"]["access_expires_in"] == 1800
+
+    wrong_endpoint_response = await client.post(
+        f"/api/v1/devices/{device_uuid}/impact/status",
+        headers=device_headers,
+        json={
+            "status": "ok",
+            "message": "heartbeat",
+            "uuid": device_uuid,
+            "data": {
+                "vbat": 4.08,
+                "rssi": -49,
+                "uptime_ms": 3200,
+                "imu_freq": 100,
+                "light_threshold_g": 1.25,
+                "strong_threshold_g": 3.0,
+                "buzzer_enabled": False,
+                "temp_c": 24.1,
+            },
+        },
+    )
+    assert wrong_endpoint_response.status_code == 403, wrong_endpoint_response.text
 
     air_data_response = await client.post(
         f"/api/v1/devices/{device_uuid}/air/data",

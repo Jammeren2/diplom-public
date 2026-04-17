@@ -9,35 +9,30 @@ from app.models.device import Device
 from app.models.history import ImpactEvent, SensorData
 from app.schemas.telemetry import (
     AirSensorDataRequest,
-    DeviceHeartbeatRequest,
+    AirStatusRequest,
     ImpactEventRequest,
+    ImpactStatusRequest,
     TelemetryAccepted,
 )
 
 
 class TelemetryService:
-    async def record_heartbeat(
+    async def record_impact_status(
         self,
         session: AsyncSession,
         device: Device,
-        payload: DeviceHeartbeatRequest,
+        payload: ImpactStatusRequest,
     ) -> TelemetryAccepted:
-        recorded_at = utcnow()
-        data = payload.data.model_dump(exclude_none=True)
+        return await self._record_status(
+            session,
+            device,
+            message=payload.message,
+            status=payload.status,
+            data=payload.data.model_dump(exclude_none=True),
+            battery_voltage=payload.data.vbat,
+        )
 
-        device.last_seen = recorded_at
-        if payload.data.vbat is not None:
-            device.battery_level = self._to_decimal(payload.data.vbat)
-        device.last_status_payload = {
-            "message": payload.message,
-            "status": payload.status,
-            "data": data,
-        }
-
-        await session.commit()
-        return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
-
-    async def record_impact(
+    async def record_impact_event(
         self,
         session: AsyncSession,
         device: Device,
@@ -107,6 +102,21 @@ class TelemetryService:
         await session.commit()
         return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
 
+    async def record_air_status(
+        self,
+        session: AsyncSession,
+        device: Device,
+        payload: AirStatusRequest,
+    ) -> TelemetryAccepted:
+        return await self._record_status(
+            session,
+            device,
+            message=payload.message,
+            status=payload.status,
+            data=payload.data.model_dump(exclude_none=True),
+            battery_voltage=payload.data.vbat,
+        )
+
     def _extract_gas_level(self, payload: AirSensorDataRequest) -> int | None:
         candidates: list[int] = []
         for item in payload.data.mq:
@@ -126,6 +136,30 @@ class TelemetryService:
                 return None
             return Decimal(fallback)
         return Decimal(str(value))
+
+    async def _record_status(
+        self,
+        session: AsyncSession,
+        device: Device,
+        *,
+        message: str,
+        status: str,
+        data: dict,
+        battery_voltage: float | None,
+    ) -> TelemetryAccepted:
+        recorded_at = utcnow()
+
+        device.last_seen = recorded_at
+        if battery_voltage is not None:
+            device.battery_level = self._to_decimal(battery_voltage)
+        device.last_status_payload = {
+            "message": message,
+            "status": status,
+            "data": data,
+        }
+
+        await session.commit()
+        return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
 
 
 telemetry_service = TelemetryService()
