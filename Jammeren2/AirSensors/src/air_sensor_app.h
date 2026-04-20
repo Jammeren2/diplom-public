@@ -23,15 +23,19 @@ class AirSensorApp {
 
   void updateStateMachine(uint32_t nowMs);
   void handleConnectivityEvents(uint32_t nowMs);
+  void handleWifiConnectBeep(uint32_t nowMs);
   bool ensureBackendSession(uint32_t nowMs);
   void refreshRemoteConfig(uint32_t nowMs, bool force);
   void sampleEnvironment(uint32_t nowMs);
   void publishTelemetry(uint32_t nowMs);
   void updateBatteryTelemetry();
   void updateBuzzer(uint32_t nowMs);
+  void startBuzzerTone();
+  void stopBuzzerTone();
   void applyAlarmLogic(uint32_t nowMs);
   void updatePortalStatus(uint32_t nowMs);
   void printStatus(uint32_t nowMs);
+  void printConfigToSerial() const;
   void enterTimedSleep(const char *reason);
   void clearAccessToken();
   bool initBmeIfNeeded(uint32_t nowMs);
@@ -63,10 +67,13 @@ class AirSensorApp {
   uint32_t m_lastBmeInitAttemptAtMs = 0;
   uint32_t m_lastAlarmAtMs = 0;
   uint32_t m_buzzerUntilAtMs = 0;
+  uint32_t m_forceBuzzerUntilAtMs = 0;
 
   bool m_envSensorOk = false;
   bool m_hasBatteryTelemetry = false;
   bool m_forceConfigRefresh = true;
+  bool m_buzzerToneActive = false;
+  bool m_wasStationConnected = false;
   float m_lastBatteryVoltage = NAN;
   int m_lastBatteryPercent = -1;
 };

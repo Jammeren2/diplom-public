@@ -10,7 +10,7 @@ namespace {
 constexpr uint32_t kSerialBaud = 115200;
 constexpr uint8_t kBatterySensePin = A0;
 constexpr uint8_t kBuzzerPin = D10;
-constexpr uint8_t kSwitchPin = D0;
+constexpr uint8_t kSwitchPin = D9;
 constexpr uint8_t kBmeSdaPin = D4;
 constexpr uint8_t kBmeSclPin = D5;
 
@@ -19,7 +19,8 @@ constexpr uint32_t kAuthRetryIntervalMs = 10000;
 constexpr uint32_t kStatusLogIntervalMs = 5000;
 constexpr uint32_t kAlarmCooldownMs = 5000;
 constexpr uint32_t kAlarmPulseMs = 350;
-constexpr uint32_t kMinSwitchSleepMs = 2000;
+constexpr uint16_t kBuzzerToneHz = 2000;
+constexpr uint32_t kMinSwitchSleepMs = 2048;
 constexpr uint32_t kMaxSwitchSleepMs = 30000;
 
 constexpr float kHighTemperatureC = 30.0f;
@@ -57,6 +58,7 @@ void AirSensorApp::setup() {
 
   m_connectivity.begin(m_config);
   m_state = State::WifiConnect;
+  stopBuzzerTone();
 }
 
 void AirSensorApp::loop() {
@@ -67,6 +69,7 @@ void AirSensorApp::loop() {
   }
 
   handleConnectivityEvents(nowMs);
+  handleWifiConnectBeep(nowMs);
   updateStateMachine(nowMs);
   updateBuzzer(nowMs);
   updatePortalStatus(nowMs);
@@ -122,6 +125,16 @@ void AirSensorApp::handleConnectivityEvents(uint32_t nowMs) {
   }
 }
 
+void AirSensorApp::handleWifiConnectBeep(uint32_t nowMs) {
+  const bool stationConnected = m_connectivity.isStationConnected();
+  if (stationConnected && !m_wasStationConnected) {
+    m_forceBuzzerUntilAtMs = nowMs + kAlarmPulseMs;
+    Serial.println(F("Wi-Fi connected, beep"));
+  }
+
+  m_wasStationConnected = stationConnected;
+}
+
 bool AirSensorApp::ensureBackendSession(uint32_t nowMs) {
   if (m_config.deviceUuid.isEmpty()) {
     if (nowMs - m_lastRegisterAttemptAtMs < kRegisterRetryIntervalMs) {
@@ -175,6 +188,7 @@ void AirSensorApp::refreshRemoteConfig(uint32_t nowMs, bool force) {
   m_lastConfigRefreshAtMs = nowMs;
   m_forceConfigRefresh = false;
   m_configStore.save(m_config);
+  printConfigToSerial();
 }
 
 void AirSensorApp::sampleEnvironment(uint32_t nowMs) {
@@ -302,8 +316,41 @@ void AirSensorApp::updateBatteryTelemetry() {
 }
 
 void AirSensorApp::updateBuzzer(uint32_t nowMs) {
-  const bool buzzerOn = isBuzzerOutputEnabled() && nowMs < m_buzzerUntilAtMs;
-  digitalWrite(kBuzzerPin, buzzerOn ? HIGH : LOW);
+  const bool forcedBeepOn = nowMs < m_forceBuzzerUntilAtMs;
+  const bool alarmBeepOn = isBuzzerOutputEnabled() && nowMs < m_buzzerUntilAtMs;
+  const bool buzzerOn = forcedBeepOn || alarmBeepOn;
+
+  if (buzzerOn == m_buzzerToneActive) {
+    return;
+  }
+
+  if (buzzerOn) {
+    startBuzzerTone();
+  } else {
+    stopBuzzerTone();
+  }
+}
+
+void AirSensorApp::startBuzzerTone() {
+  if (m_buzzerToneActive) {
+    return;
+  }
+
+  tone(kBuzzerPin, kBuzzerToneHz);
+  m_buzzerToneActive = true;
+}
+
+void AirSensorApp::stopBuzzerTone() {
+  if (!m_buzzerToneActive) {
+    pinMode(kBuzzerPin, OUTPUT);
+    digitalWrite(kBuzzerPin, LOW);
+    return;
+  }
+
+  noTone(kBuzzerPin);
+  pinMode(kBuzzerPin, OUTPUT);
+  digitalWrite(kBuzzerPin, LOW);
+  m_buzzerToneActive = false;
 }
 
 void AirSensorApp::applyAlarmLogic(uint32_t nowMs) {
@@ -359,6 +406,22 @@ void AirSensorApp::printStatus(uint32_t nowMs) {
                 m_config.deviceUuid.length() > 0 ? m_config.deviceUuid.c_str() : "-");
 }
 
+void AirSensorApp::printConfigToSerial() const {
+  Serial.println(F("Remote config received:"));
+  Serial.printf("  api_base_url=%s\n", m_config.apiBaseUrl.c_str());
+  Serial.printf("  sample_interval_ms=%lu\n", static_cast<unsigned long>(m_config.sampleIntervalMs));
+  Serial.printf("  publish_interval_ms=%lu\n", static_cast<unsigned long>(m_config.publishIntervalMs));
+  Serial.printf("  status_interval_ms=%lu\n", static_cast<unsigned long>(m_config.statusIntervalMs));
+  Serial.printf("  config_refresh_interval_ms=%lu\n", static_cast<unsigned long>(m_config.configRefreshIntervalMs));
+  Serial.printf("  mq_enabled_mask=%u\n", static_cast<unsigned>(m_config.mqEnabledMask));
+  Serial.printf("  battery_divider_ratio=%.3f\n", m_config.batteryDividerRatio);
+  Serial.printf("  battery_empty_voltage=%.3f\n", m_config.batteryEmptyVoltage);
+  Serial.printf("  battery_full_voltage=%.3f\n", m_config.batteryFullVoltage);
+  Serial.printf("  buzzer_enabled=%s\n", m_config.buzzerEnabled ? "true" : "false");
+  Serial.printf("  switch_action=%s\n", m_config.switchAction.c_str());
+  Serial.printf("  device_uuid=%s\n", m_config.deviceUuid.length() > 0 ? m_config.deviceUuid.c_str() : "-");
+}
+
 void AirSensorApp::enterTimedSleep(const char *reason) {
   const uint64_t durationUs = sleepDurationUs();
 
@@ -367,7 +430,7 @@ void AirSensorApp::enterTimedSleep(const char *reason) {
   Serial.printf("Wake in %llu ms\n", durationUs / 1000ULL);
   Serial.flush();
 
-  digitalWrite(kBuzzerPin, LOW);
+  stopBuzzerTone();
   WiFi.disconnect(false, false);
   WiFi.mode(WIFI_OFF);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);

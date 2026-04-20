@@ -300,9 +300,9 @@ bool BackendClient::postJson(const String &url, const String *bearerToken, const
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(kHttpTimeoutMs / 1000);
 
   HTTPClient http;
+  http.setConnectTimeout(kHttpTimeoutMs);
   http.setTimeout(kHttpTimeoutMs);
   http.setReuse(false);
 
@@ -342,9 +342,9 @@ bool BackendClient::getJson(const String &url, const String *bearerToken, String
 
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(kHttpTimeoutMs / 1000);
 
   HTTPClient http;
+  http.setConnectTimeout(kHttpTimeoutMs);
   http.setTimeout(kHttpTimeoutMs);
   http.setReuse(false);
 
