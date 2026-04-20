@@ -1,8 +1,8 @@
-#include "air_app.h"
+#include "air_sensor_app.h"
 
 namespace {
 
-AirApp app;
+AirSensorApp app;
 
 }  // namespace
 
@@ -13,4 +13,3 @@ void setup() {
 void loop() {
   app.loop();
 }
-
