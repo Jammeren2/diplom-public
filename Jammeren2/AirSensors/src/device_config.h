@@ -25,7 +25,7 @@ struct DeviceConfig {
 
   bool buzzerEnabled = false;
   bool deviceClaimed = false;
-  String switchAction = "deep_sleep";
+  String switchAction = "none";
 };
 
 void sanitizeConfig(DeviceConfig &config);

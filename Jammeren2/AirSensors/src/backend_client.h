@@ -29,7 +29,7 @@ struct StatusSnapshot {
   uint8_t mqEnabledMask = 0;
   bool buzzerEnabled = false;
   bool buzzerMuted = false;
-  String switchAction = "deep_sleep";
+  String switchAction = "none";
 };
 
 class BackendClient {

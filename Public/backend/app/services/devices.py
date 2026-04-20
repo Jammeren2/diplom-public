@@ -237,7 +237,7 @@ class DeviceService:
                 data={"unsupported_keys": unsupported},
             )
 
-        device.configuration = {**device.configuration, **new_values}
+        device.configuration = new_values
         await session.commit()
 
         return self.serialize_config(device)
@@ -325,7 +325,7 @@ class DeviceService:
             "battery_empty_voltage": 3.3,
             "battery_full_voltage": 4.2,
             "buzzer_enabled": False,
-            "switch_action": "deep_sleep",
+            "switch_action": "sleep",
         }
 
     def _default_device_name(self, device_type_name: str, hardware_hash: str) -> str:

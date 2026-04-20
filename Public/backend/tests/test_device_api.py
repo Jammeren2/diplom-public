@@ -109,13 +109,20 @@ async def test_impact_device_claim_config_and_telemetry_flow(client: AsyncClient
     update_config_payload = assert_ok_response(update_config_response)
     assert update_config_payload["data"]["configuration"]["imu_freq"] == 200
     assert update_config_payload["data"]["configuration"]["buzzer_enabled"] is False
+    assert update_config_payload["data"]["configuration"] == {
+        "imu_freq": 200,
+        "buzzer_enabled": False,
+    }
 
     device_config_response = await client.get(
         f"/api/v1/devices/{device_uuid}/config",
         headers=device_headers,
     )
     device_config_payload = assert_ok_response(device_config_response)
-    assert device_config_payload["data"]["configuration"]["imu_freq"] == 200
+    assert device_config_payload["data"]["configuration"] == {
+        "imu_freq": 200,
+        "buzzer_enabled": False,
+    }
 
     impact_history_response = await client.get(
         f"/api/v1/devices/{device_uuid}/impacts",
@@ -251,3 +258,24 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
     assert detail_payload["data"]["device_type"] == "AirQualityStation"
     assert detail_payload["data"]["hardware_hash"] == "air-hash-778899-updated"
     assert detail_payload["data"]["recent_sensor_data"][0]["payload"]["data"]["battery_pct"] == 86
+
+    update_config_response = await client.put(
+        f"/api/v1/devices/{device_uuid}/config",
+        headers=user_headers,
+        json={"SwitchAction": "sleep", "buzzer_enabled": True},
+    )
+    update_config_payload = assert_ok_response(update_config_response)
+    assert update_config_payload["data"]["configuration"] == {
+        "switch_action": "sleep",
+        "buzzer_enabled": True,
+    }
+
+    device_config_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/config",
+        headers=device_headers,
+    )
+    device_config_payload = assert_ok_response(device_config_response)
+    assert device_config_payload["data"]["configuration"] == {
+        "switch_action": "sleep",
+        "buzzer_enabled": True,
+    }

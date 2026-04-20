@@ -66,8 +66,13 @@ void sanitizeConfig(DeviceConfig &config) {
     config.batteryFullVoltage = config.batteryEmptyVoltage + 0.5f;
   }
 
-  if (config.switchAction != "deep_sleep" && config.switchAction != "mute_buzzer" && config.switchAction != "none") {
-    config.switchAction = "deep_sleep";
+  config.switchAction.toLowerCase();
+  if (config.switchAction == "deep_sleep") {
+    config.switchAction = "sleep";
+  }
+
+  if (config.switchAction != "sleep" && config.switchAction != "mute_buzzer" && config.switchAction != "none") {
+    config.switchAction = "none";
   }
 }
 
@@ -132,7 +137,7 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
   config.batteryFullVoltage = preferences.getFloat("batt_full", 4.2f);
   config.buzzerEnabled = preferences.getBool("buzz_en", false);
   config.deviceClaimed = preferences.getBool("claimed", false);
-  config.switchAction = preferences.getString("sw_action", "deep_sleep");
+  config.switchAction = preferences.getString("sw_action", "none");
 
   preferences.end();
 

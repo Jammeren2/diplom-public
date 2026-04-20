@@ -32,7 +32,7 @@ class AirSensorApp {
   void applyAlarmLogic(uint32_t nowMs);
   void updatePortalStatus(uint32_t nowMs);
   void printStatus(uint32_t nowMs);
-  void enterDeepSleep(const char *reason);
+  void enterTimedSleep(const char *reason);
   void clearAccessToken();
   bool initBmeIfNeeded(uint32_t nowMs);
   void logI2cScan();
@@ -40,7 +40,8 @@ class AirSensorApp {
   bool isSwitchActive() const;
   bool isBuzzerMutedBySwitch() const;
   bool isBuzzerOutputEnabled() const;
-  bool shouldEnterDeepSleepFromSwitch() const;
+  bool shouldEnterSleepFromSwitch() const;
+  uint64_t sleepDurationUs() const;
   const char *stateLabel() const;
 
   DeviceConfig m_config;

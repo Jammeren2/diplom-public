@@ -11,7 +11,7 @@ struct PortalStatusSnapshot {
   String deviceUuid;
   bool envSensorOk = false;
   bool switchActive = false;
-  String switchAction = "deep_sleep";
+  String switchAction = "none";
   bool accessTokenPresent = false;
   bool buzzerEnabled = false;
   bool buzzerMuted = false;

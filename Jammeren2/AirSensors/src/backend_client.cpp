@@ -182,6 +182,8 @@ bool BackendClient::fetchRemoteConfig(DeviceConfig &config) {
   }
   if (configuration.containsKey("switch_action")) {
     config.switchAction = configuration["switch_action"].as<const char *>();
+  } else if (configuration.containsKey("SwitchAction")) {
+    config.switchAction = configuration["SwitchAction"].as<const char *>();
   }
 
   sanitizeConfig(config);

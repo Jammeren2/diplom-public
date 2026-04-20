@@ -19,6 +19,8 @@ constexpr uint32_t kAuthRetryIntervalMs = 10000;
 constexpr uint32_t kStatusLogIntervalMs = 5000;
 constexpr uint32_t kAlarmCooldownMs = 5000;
 constexpr uint32_t kAlarmPulseMs = 350;
+constexpr uint32_t kMinSwitchSleepMs = 2000;
+constexpr uint32_t kMaxSwitchSleepMs = 30000;
 
 constexpr float kHighTemperatureC = 30.0f;
 constexpr float kHighHumidityPct = 80.0f;
@@ -46,8 +48,8 @@ void AirSensorApp::setup() {
   m_configStore.load(m_config);
   sanitizeConfig(m_config);
 
-  if (shouldEnterDeepSleepFromSwitch()) {
-    enterDeepSleep("switch active at boot");
+  if (shouldEnterSleepFromSwitch()) {
+    enterTimedSleep("switch active at boot");
   }
 
   Wire.begin(kBmeSdaPin, kBmeSclPin);
@@ -60,8 +62,8 @@ void AirSensorApp::setup() {
 void AirSensorApp::loop() {
   const uint32_t nowMs = millis();
 
-  if (shouldEnterDeepSleepFromSwitch()) {
-    enterDeepSleep("switch action");
+  if (shouldEnterSleepFromSwitch()) {
+    enterTimedSleep("switch action");
   }
 
   handleConnectivityEvents(nowMs);
@@ -74,8 +76,8 @@ void AirSensorApp::loop() {
 }
 
 void AirSensorApp::updateStateMachine(uint32_t nowMs) {
-  if (shouldEnterDeepSleepFromSwitch()) {
-    enterDeepSleep("switch action");
+  if (shouldEnterSleepFromSwitch()) {
+    enterTimedSleep("switch action");
   }
 
   if (!m_connectivity.isStationConnected()) {
@@ -90,8 +92,8 @@ void AirSensorApp::updateStateMachine(uint32_t nowMs) {
 
   m_state = State::NormalRun;
   refreshRemoteConfig(nowMs, m_forceConfigRefresh);
-  if (shouldEnterDeepSleepFromSwitch()) {
-    enterDeepSleep("switch action after config");
+  if (shouldEnterSleepFromSwitch()) {
+    enterTimedSleep("switch action after config");
   }
 
   sampleEnvironment(nowMs);
@@ -357,21 +359,19 @@ void AirSensorApp::printStatus(uint32_t nowMs) {
                 m_config.deviceUuid.length() > 0 ? m_config.deviceUuid.c_str() : "-");
 }
 
-void AirSensorApp::enterDeepSleep(const char *reason) {
-  Serial.print(F("Entering deep sleep: "));
+void AirSensorApp::enterTimedSleep(const char *reason) {
+  const uint64_t durationUs = sleepDurationUs();
+
+  Serial.print(F("Entering timed sleep: "));
   Serial.println(reason ? reason : "requested");
+  Serial.printf("Wake in %llu ms\n", durationUs / 1000ULL);
   Serial.flush();
 
   digitalWrite(kBuzzerPin, LOW);
   WiFi.disconnect(false, false);
   WiFi.mode(WIFI_OFF);
-
-  const gpio_num_t wakeGpio = static_cast<gpio_num_t>(kSwitchPin);
-  if (esp_sleep_is_valid_wakeup_gpio(wakeGpio)) {
-    gpio_pullup_en(wakeGpio);
-    gpio_pulldown_dis(wakeGpio);
-    esp_deep_sleep_enable_gpio_wakeup(1ULL << kSwitchPin, ESP_GPIO_WAKEUP_GPIO_HIGH);
-  }
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  esp_sleep_enable_timer_wakeup(durationUs);
 
   delay(20);
   esp_deep_sleep_start();
@@ -458,8 +458,19 @@ bool AirSensorApp::isBuzzerOutputEnabled() const {
   return m_config.buzzerEnabled && !isBuzzerMutedBySwitch();
 }
 
-bool AirSensorApp::shouldEnterDeepSleepFromSwitch() const {
-  return m_config.switchAction == "deep_sleep" && isSwitchActive();
+bool AirSensorApp::shouldEnterSleepFromSwitch() const {
+  return m_config.switchAction == "sleep" && isSwitchActive();
+}
+
+uint64_t AirSensorApp::sleepDurationUs() const {
+  uint32_t sleepMs = m_config.sampleIntervalMs;
+  if (sleepMs < kMinSwitchSleepMs) {
+    sleepMs = kMinSwitchSleepMs;
+  } else if (sleepMs > kMaxSwitchSleepMs) {
+    sleepMs = kMaxSwitchSleepMs;
+  }
+
+  return static_cast<uint64_t>(sleepMs) * 1000ULL;
 }
 
 const char *AirSensorApp::stateLabel() const {
