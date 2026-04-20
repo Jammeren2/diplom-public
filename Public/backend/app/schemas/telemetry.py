@@ -60,6 +60,10 @@ class AirStatusData(BaseModel):
     env_sensor_ok: bool | None = Field(None, description="Whether BME sensor is operational")
     has_battery: bool | None = Field(None, description="Whether battery telemetry is present")
     battery_pct: int | None = Field(None, ge=0, le=100, description="Battery percentage")
+    switch_active: bool | None = Field(None, description="Current state of the AirSensor switch")
+    switch_action: str | None = Field(None, description="Action assigned to the AirSensor switch")
+    buzzer_enabled: bool | None = Field(None, description="Whether buzzer is enabled by remote configuration")
+    buzzer_muted: bool | None = Field(None, description="Whether buzzer output is muted by the switch")
 
 
 class AirStatusRequest(DeviceEnvelope):
@@ -85,6 +89,7 @@ class AirSensorDataPayload(BaseModel):
     battery_ok: bool | None = Field(None, description="Whether battery reading is valid")
     battery_v: float | None = Field(None, description="Battery voltage")
     battery_pct: int | None = Field(None, ge=0, le=100, description="Battery charge percent")
+    rssi: int | None = Field(None, description="Wi-Fi RSSI in dBm")
     mq: list[MqReadingPayload] = Field(default_factory=list, description="MQ sensor readings")
 
 

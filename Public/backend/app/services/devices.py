@@ -43,6 +43,8 @@ AIR_CONFIG_KEYS = {
     "battery_divider_ratio",
     "battery_empty_voltage",
     "battery_full_voltage",
+    "buzzer_enabled",
+    "switch_action",
 }
 
 
@@ -322,6 +324,8 @@ class DeviceService:
             "battery_divider_ratio": 2.0,
             "battery_empty_voltage": 3.3,
             "battery_full_voltage": 4.2,
+            "buzzer_enabled": False,
+            "switch_action": "deep_sleep",
         }
 
     def _default_device_name(self, device_type_name: str, hardware_hash: str) -> str:

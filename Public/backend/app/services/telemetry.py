@@ -87,6 +87,7 @@ class TelemetryService:
                 pressure=self._to_decimal(payload.data.pressure_hpa),
                 gas_level=self._to_decimal(gas_level),
                 vbat=self._to_decimal(payload.data.battery_v),
+                rssi=payload.data.rssi,
                 payload={
                     "message": payload.message,
                     "status": payload.status,

@@ -90,7 +90,7 @@ class DeviceConfigUpdateRequest(BaseModel):
     imu_freq: int | None = Field(None, ge=1, le=1000, description="Impact detector IMU polling frequency in Hz")
     light_threshold_g: float | None = Field(None, gt=0, description="Threshold for light impact")
     strong_threshold_g: float | None = Field(None, gt=0, description="Threshold for strong impact")
-    buzzer_enabled: bool | None = Field(None, description="Enable buzzer for strong impacts")
+    buzzer_enabled: bool | None = Field(None, description="Enable device buzzer")
     sample_interval_ms: int | None = Field(None, ge=100, le=600000, description="Air station sample interval")
     publish_interval_ms: int | None = Field(None, ge=100, le=600000, description="Air station publish interval")
     status_interval_ms: int | None = Field(None, ge=100, le=600000, description="Air station status interval")
@@ -98,6 +98,11 @@ class DeviceConfigUpdateRequest(BaseModel):
     battery_divider_ratio: float | None = Field(None, gt=0, description="Battery divider ratio")
     battery_empty_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 0 percent")
     battery_full_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 100 percent")
+    switch_action: str | None = Field(
+        None,
+        pattern="^(deep_sleep|mute_buzzer|none)$",
+        description="Action assigned to the AirSensor switch",
+    )
 
     @model_validator(mode="after")
     def validate_payload(self) -> "DeviceConfigUpdateRequest":
