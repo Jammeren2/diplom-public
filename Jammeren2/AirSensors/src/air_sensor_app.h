@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Adafruit_BME280.h>
+#include <Adafruit_SCD30.h>
 #include <Arduino.h>
 
 #include "backend_client.h"
@@ -36,16 +37,13 @@ class AirSensorApp {
   void updatePortalStatus(uint32_t nowMs);
   void printStatus(uint32_t nowMs);
   void printConfigToSerial() const;
-  void enterTimedSleep(const char *reason);
   void clearAccessToken();
   bool initBmeIfNeeded(uint32_t nowMs);
+  bool initScd30IfNeeded(uint32_t nowMs);
   void logI2cScan();
   uint8_t readI2cRegister(uint8_t address, uint8_t reg);
-  bool isSwitchActive() const;
-  bool isBuzzerMutedBySwitch() const;
   bool isBuzzerOutputEnabled() const;
-  bool shouldEnterSleepFromSwitch() const;
-  uint64_t sleepDurationUs() const;
+  bool hasCompleteSample() const;
   const char *stateLabel() const;
 
   DeviceConfig m_config;
@@ -53,6 +51,7 @@ class AirSensorApp {
   ConnectivityManager m_connectivity;
   BackendClient m_backend;
   Adafruit_BME280 m_bme;
+  Adafruit_SCD30 m_scd30;
 
   AirSample m_lastSample;
   State m_state = State::Boot;
@@ -65,11 +64,14 @@ class AirSensorApp {
   uint32_t m_lastAuthAttemptAtMs = 0;
   uint32_t m_lastStatusLogAtMs = 0;
   uint32_t m_lastBmeInitAttemptAtMs = 0;
+  uint32_t m_lastScd30InitAttemptAtMs = 0;
   uint32_t m_lastAlarmAtMs = 0;
   uint32_t m_buzzerUntilAtMs = 0;
   uint32_t m_forceBuzzerUntilAtMs = 0;
 
-  bool m_envSensorOk = false;
+  bool m_bmeSensorOk = false;
+  bool m_scd30SensorOk = false;
+  bool m_measurementReady = false;
   bool m_hasBatteryTelemetry = false;
   bool m_forceConfigRefresh = true;
   bool m_buzzerToneActive = false;

@@ -9,6 +9,7 @@ struct AirSample {
   float temperatureC = NAN;
   float humidityPct = NAN;
   float pressureHpa = NAN;
+  int co2Ppm = -1;
   bool batteryOk = false;
   float batteryVoltage = NAN;
   int batteryPercent = -1;
@@ -17,8 +18,10 @@ struct AirSample {
 
 struct StatusSnapshot {
   bool envSensorOk = false;
+  bool bme280Ok = false;
+  bool scd30Ok = false;
+  bool measurementReady = false;
   bool hasBattery = false;
-  bool switchActive = false;
   float batteryVoltage = NAN;
   int batteryPercent = -1;
   int rssi = 0;
@@ -28,8 +31,6 @@ struct StatusSnapshot {
   uint32_t statusIntervalMs = 0;
   uint8_t mqEnabledMask = 0;
   bool buzzerEnabled = false;
-  bool buzzerMuted = false;
-  String switchAction = "none";
 };
 
 class BackendClient {

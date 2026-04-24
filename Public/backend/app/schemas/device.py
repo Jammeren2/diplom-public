@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.telemetry import ImpactEventRead, SensorDataRead
 
@@ -98,17 +98,9 @@ class DeviceConfigUpdateRequest(BaseModel):
     battery_divider_ratio: float | None = Field(None, gt=0, description="Battery divider ratio")
     battery_empty_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 0 percent")
     battery_full_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 100 percent")
-    switch_action: str | None = Field(
-        None,
-        validation_alias=AliasChoices("switch_action", "SwitchAction"),
-        pattern="^(sleep|deep_sleep|mute_buzzer|none)$",
-        description="Action assigned to the AirSensor switch",
-    )
 
     @model_validator(mode="after")
     def validate_payload(self) -> "DeviceConfigUpdateRequest":
-        if self.switch_action == "deep_sleep":
-            self.switch_action = "sleep"
         if not self.model_dump(exclude_none=True):
             raise ValueError("At least one configuration field must be provided")
         return self

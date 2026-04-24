@@ -14,7 +14,7 @@ from app.core.exceptions import ApiException
 from app.core.security import create_access_token
 from app.database import utcnow
 from app.models.device import Device, DeviceType, UserDeviceAccess
-from app.models.history import ImpactEvent, SensorData
+from app.models.history import AirSensorData, ImpactEvent
 from app.models.user import User
 from app.schemas.device import (
     DeviceAuthRequest,
@@ -44,7 +44,6 @@ AIR_CONFIG_KEYS = {
     "battery_empty_voltage",
     "battery_full_voltage",
     "buzzer_enabled",
-    "switch_action",
 }
 
 
@@ -197,9 +196,9 @@ class DeviceService:
             .limit(20)
         )
         sensor_stmt = (
-            select(SensorData)
-            .where(SensorData.device_uuid == device_uuid)
-            .order_by(SensorData.timestamp.desc())
+            select(AirSensorData)
+            .where(AirSensorData.device_uuid == device_uuid)
+            .order_by(AirSensorData.timestamp.desc())
             .limit(20)
         )
 
@@ -268,9 +267,9 @@ class DeviceService:
     ) -> list[SensorDataRead]:
         await self._get_user_device(session, user, device_uuid)
         stmt = (
-            select(SensorData)
-            .where(SensorData.device_uuid == device_uuid)
-            .order_by(SensorData.timestamp.desc())
+            select(AirSensorData)
+            .where(AirSensorData.device_uuid == device_uuid)
+            .order_by(AirSensorData.timestamp.desc())
             .limit(limit)
         )
         rows = (await session.execute(stmt)).scalars().all()
@@ -325,7 +324,6 @@ class DeviceService:
             "battery_empty_voltage": 3.3,
             "battery_full_voltage": 4.2,
             "buzzer_enabled": False,
-            "switch_action": "sleep",
         }
 
     def _default_device_name(self, device_type_name: str, hardware_hash: str) -> str:

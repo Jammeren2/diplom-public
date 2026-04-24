@@ -180,11 +180,6 @@ bool BackendClient::fetchRemoteConfig(DeviceConfig &config) {
   if (configuration.containsKey("buzzer_enabled")) {
     config.buzzerEnabled = configuration["buzzer_enabled"].as<bool>();
   }
-  if (configuration.containsKey("switch_action")) {
-    config.switchAction = configuration["switch_action"].as<const char *>();
-  } else if (configuration.containsKey("SwitchAction")) {
-    config.switchAction = configuration["SwitchAction"].as<const char *>();
-  }
 
   sanitizeConfig(config);
   return true;
@@ -195,6 +190,11 @@ bool BackendClient::publishAirData(const DeviceConfig &config, const AirSample &
     m_lastError = "air/data: device not authenticated";
     return false;
   }
+  if (!sample.envOk || isnan(sample.temperatureC) || isnan(sample.humidityPct) || isnan(sample.pressureHpa) ||
+      sample.co2Ppm < 0) {
+    m_lastError = "air/data: incomplete sample";
+    return false;
+  }
 
   DynamicJsonDocument request(1024);
   request["status"] = "ok";
@@ -203,15 +203,10 @@ bool BackendClient::publishAirData(const DeviceConfig &config, const AirSample &
 
   JsonObject data = request.createNestedObject("data");
   data["env_ok"] = sample.envOk;
-  if (!isnan(sample.temperatureC)) {
-    data["temp_c"] = sample.temperatureC;
-  }
-  if (!isnan(sample.humidityPct)) {
-    data["humidity_pct"] = sample.humidityPct;
-  }
-  if (!isnan(sample.pressureHpa)) {
-    data["pressure_hpa"] = sample.pressureHpa;
-  }
+  data["temp_c"] = sample.temperatureC;
+  data["humidity_pct"] = sample.humidityPct;
+  data["pressure_hpa"] = sample.pressureHpa;
+  data["co2_ppm"] = sample.co2Ppm;
   if (sample.batteryOk) {
     data["battery_ok"] = true;
     if (!isnan(sample.batteryVoltage)) {
@@ -259,11 +254,11 @@ bool BackendClient::publishAirStatus(const DeviceConfig &config, const StatusSna
   data["mq_enabled_mask"] = status.mqEnabledMask;
   data["mq_active"] = 0;
   data["env_sensor_ok"] = status.envSensorOk;
+  data["bme280_ok"] = status.bme280Ok;
+  data["scd30_ok"] = status.scd30Ok;
+  data["measurement_ready"] = status.measurementReady;
   data["has_battery"] = status.hasBattery;
-  data["switch_active"] = status.switchActive;
-  data["switch_action"] = status.switchAction;
   data["buzzer_enabled"] = status.buzzerEnabled;
-  data["buzzer_muted"] = status.buzzerMuted;
   if (status.hasBattery && status.batteryPercent >= 0) {
     data["battery_pct"] = status.batteryPercent;
   }

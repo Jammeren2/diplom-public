@@ -16,10 +16,10 @@ if TYPE_CHECKING:
     from app.models.device import Device
 
 
-class SensorData(Base):
-    __tablename__ = "sensor_data"
+class AirSensorData(Base):
+    __tablename__ = "airsensor_data"
     __table_args__ = (
-        Index("ix_sensor_data_device_timestamp", "device_uuid", "timestamp"),
+        Index("ix_airsensor_data_device_timestamp", "device_uuid", "timestamp"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -37,6 +37,7 @@ class SensorData(Base):
     temperature: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     humidity: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     pressure: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
+    co2_ppm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     gas_level: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     vbat: Mapped[Decimal | None] = mapped_column(Numeric(6, 3), nullable=True)
     rssi: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -47,7 +48,7 @@ class SensorData(Base):
         server_default=text("'{}'::jsonb"),
     )
 
-    device: Mapped["Device"] = relationship(back_populates="sensor_data")
+    device: Mapped["Device"] = relationship(back_populates="airsensor_data")
 
 
 class ImpactEvent(Base):

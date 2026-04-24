@@ -25,7 +25,6 @@ struct DeviceConfig {
 
   bool buzzerEnabled = false;
   bool deviceClaimed = false;
-  String switchAction = "none";
 };
 
 void sanitizeConfig(DeviceConfig &config);

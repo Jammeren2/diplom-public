@@ -9,12 +9,11 @@ struct PortalStatusSnapshot {
   String appState;
   String backendError;
   String deviceUuid;
-  bool envSensorOk = false;
-  bool switchActive = false;
-  String switchAction = "none";
+  bool bme280Ok = false;
+  bool scd30Ok = false;
+  bool measurementReady = false;
   bool accessTokenPresent = false;
   bool buzzerEnabled = false;
-  bool buzzerMuted = false;
   bool hasBattery = false;
   float batteryVoltage = NAN;
   int batteryPercent = -1;

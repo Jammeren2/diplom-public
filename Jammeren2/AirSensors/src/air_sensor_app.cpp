@@ -1,7 +1,5 @@
 #include "air_sensor_app.h"
 
-#include <driver/rtc_io.h>
-#include <esp_sleep.h>
 #include <Wire.h>
 #include <WiFi.h>
 
@@ -10,7 +8,6 @@ namespace {
 constexpr uint32_t kSerialBaud = 115200;
 constexpr uint8_t kBatterySensePin = A0;
 constexpr uint8_t kBuzzerPin = D10;
-constexpr uint8_t kSwitchPin = D9;
 constexpr uint8_t kBmeSdaPin = D4;
 constexpr uint8_t kBmeSclPin = D5;
 
@@ -20,18 +17,28 @@ constexpr uint32_t kStatusLogIntervalMs = 5000;
 constexpr uint32_t kAlarmCooldownMs = 5000;
 constexpr uint32_t kAlarmPulseMs = 350;
 constexpr uint16_t kBuzzerToneHz = 2000;
-constexpr uint32_t kMinSwitchSleepMs = 2048;
-constexpr uint32_t kMaxSwitchSleepMs = 30000;
+constexpr uint32_t kSensorInitRetryMs = 30000;
 
 constexpr float kHighTemperatureC = 30.0f;
 constexpr float kHighHumidityPct = 80.0f;
 constexpr uint8_t kBmePrimaryAddress = 0x76;
 constexpr uint8_t kBmeSecondaryAddress = 0x77;
+constexpr uint8_t kScd30Address = 0x61;
 constexpr uint8_t kBmeChipIdRegister = 0xD0;
 constexpr uint8_t kBmeChipId = 0x60;
 constexpr uint8_t kBmpChipId = 0x58;
 constexpr uint8_t kBatterySampleCount = 16;
 constexpr uint32_t kBatteryMaxSpreadMv = 250;
+
+uint16_t sampleIntervalSeconds(uint32_t sampleIntervalMs) {
+  uint32_t intervalSec = (sampleIntervalMs + 999U) / 1000U;
+  if (intervalSec < 2U) {
+    intervalSec = 2U;
+  } else if (intervalSec > 1800U) {
+    intervalSec = 1800U;
+  }
+  return static_cast<uint16_t>(intervalSec);
+}
 
 }  // namespace
 
@@ -43,18 +50,14 @@ void AirSensorApp::setup() {
 
   pinMode(kBuzzerPin, OUTPUT);
   digitalWrite(kBuzzerPin, LOW);
-  pinMode(kSwitchPin, INPUT_PULLUP);
   pinMode(kBatterySensePin, INPUT);
 
   m_configStore.load(m_config);
   sanitizeConfig(m_config);
 
-  if (shouldEnterSleepFromSwitch()) {
-    enterTimedSleep("switch active at boot");
-  }
-
   Wire.begin(kBmeSdaPin, kBmeSclPin);
   initBmeIfNeeded(millis());
+  initScd30IfNeeded(millis());
 
   m_connectivity.begin(m_config);
   m_state = State::WifiConnect;
@@ -63,10 +66,6 @@ void AirSensorApp::setup() {
 
 void AirSensorApp::loop() {
   const uint32_t nowMs = millis();
-
-  if (shouldEnterSleepFromSwitch()) {
-    enterTimedSleep("switch action");
-  }
 
   handleConnectivityEvents(nowMs);
   handleWifiConnectBeep(nowMs);
@@ -79,10 +78,6 @@ void AirSensorApp::loop() {
 }
 
 void AirSensorApp::updateStateMachine(uint32_t nowMs) {
-  if (shouldEnterSleepFromSwitch()) {
-    enterTimedSleep("switch action");
-  }
-
   if (!m_connectivity.isStationConnected()) {
     m_state = m_connectivity.isFallbackMode() ? State::SoftApFallback : State::WifiConnect;
     return;
@@ -95,10 +90,6 @@ void AirSensorApp::updateStateMachine(uint32_t nowMs) {
 
   m_state = State::NormalRun;
   refreshRemoteConfig(nowMs, m_forceConfigRefresh);
-  if (shouldEnterSleepFromSwitch()) {
-    enterTimedSleep("switch action after config");
-  }
-
   sampleEnvironment(nowMs);
   applyAlarmLogic(nowMs);
   publishTelemetry(nowMs);
@@ -185,6 +176,13 @@ void AirSensorApp::refreshRemoteConfig(uint32_t nowMs, bool force) {
     return;
   }
 
+  if (m_scd30SensorOk) {
+    const uint16_t intervalSec = sampleIntervalSeconds(m_config.sampleIntervalMs);
+    if (!m_scd30.setMeasurementInterval(intervalSec)) {
+      Serial.printf("SCD30 measurement interval update failed: %u s\n", intervalSec);
+    }
+  }
+
   m_lastConfigRefreshAtMs = nowMs;
   m_forceConfigRefresh = false;
   m_configStore.save(m_config);
@@ -198,8 +196,8 @@ void AirSensorApp::sampleEnvironment(uint32_t nowMs) {
 
   m_lastSampleAtMs = nowMs;
   m_lastSample = AirSample{};
-  m_lastSample.envOk = false;
   m_lastSample.rssi = m_connectivity.rssi();
+  m_measurementReady = false;
 
   updateBatteryTelemetry();
   m_lastSample.batteryOk = m_hasBatteryTelemetry;
@@ -215,19 +213,43 @@ void AirSensorApp::sampleEnvironment(uint32_t nowMs) {
   const float pressureHpa = m_bme.readPressure() / 100.0f;
 
   if (isnan(temperatureC) || isnan(humidityPct) || isnan(pressureHpa) || pressureHpa <= 0.0f) {
-    m_envSensorOk = false;
+    m_bmeSensorOk = false;
     return;
   }
 
-  m_envSensorOk = true;
+  m_bmeSensorOk = true;
   m_lastSample.envOk = true;
   m_lastSample.temperatureC = temperatureC;
   m_lastSample.humidityPct = humidityPct;
   m_lastSample.pressureHpa = pressureHpa;
+
+  if (!initScd30IfNeeded(nowMs)) {
+    return;
+  }
+
+  if (!m_scd30.dataReady()) {
+    return;
+  }
+
+  if (!m_scd30.read()) {
+    m_scd30SensorOk = false;
+    Serial.println(F("SCD30 read failed"));
+    return;
+  }
+
+  if (isnan(m_scd30.CO2) || m_scd30.CO2 < 1.0f) {
+    m_scd30SensorOk = false;
+    Serial.println(F("SCD30 invalid CO2 reading"));
+    return;
+  }
+
+  m_scd30SensorOk = true;
+  m_lastSample.co2Ppm = static_cast<int>(lroundf(m_scd30.CO2));
+  m_measurementReady = true;
 }
 
 void AirSensorApp::publishTelemetry(uint32_t nowMs) {
-  if (nowMs - m_lastPublishAtMs >= m_config.publishIntervalMs) {
+  if (nowMs - m_lastPublishAtMs >= m_config.publishIntervalMs && hasCompleteSample()) {
     if (m_backend.publishAirData(m_config, m_lastSample)) {
       m_lastPublishAtMs = nowMs;
     } else if (m_backend.lastStatusCode() == 401) {
@@ -239,9 +261,11 @@ void AirSensorApp::publishTelemetry(uint32_t nowMs) {
 
   if (nowMs - m_lastStatusAtMs >= m_config.statusIntervalMs) {
     StatusSnapshot status;
-    status.envSensorOk = m_envSensorOk;
+    status.envSensorOk = m_bmeSensorOk;
+    status.bme280Ok = m_bmeSensorOk;
+    status.scd30Ok = m_scd30SensorOk;
+    status.measurementReady = hasCompleteSample();
     status.hasBattery = m_hasBatteryTelemetry;
-    status.switchActive = isSwitchActive();
     status.batteryVoltage = m_lastBatteryVoltage;
     status.batteryPercent = m_lastBatteryPercent;
     status.rssi = m_connectivity.rssi();
@@ -251,8 +275,6 @@ void AirSensorApp::publishTelemetry(uint32_t nowMs) {
     status.statusIntervalMs = m_config.statusIntervalMs;
     status.mqEnabledMask = m_config.mqEnabledMask;
     status.buzzerEnabled = m_config.buzzerEnabled;
-    status.buzzerMuted = isBuzzerMutedBySwitch();
-    status.switchAction = m_config.switchAction;
 
     if (m_backend.publishAirStatus(m_config, status)) {
       m_lastStatusAtMs = nowMs;
@@ -377,12 +399,11 @@ void AirSensorApp::updatePortalStatus(uint32_t nowMs) {
   portalStatus.appState = stateLabel();
   portalStatus.backendError = m_backend.lastError();
   portalStatus.deviceUuid = m_config.deviceUuid;
-  portalStatus.envSensorOk = m_envSensorOk;
-  portalStatus.switchActive = isSwitchActive();
-  portalStatus.switchAction = m_config.switchAction;
+  portalStatus.bme280Ok = m_bmeSensorOk;
+  portalStatus.scd30Ok = m_scd30SensorOk;
+  portalStatus.measurementReady = hasCompleteSample();
   portalStatus.accessTokenPresent = !m_config.accessToken.isEmpty();
   portalStatus.buzzerEnabled = m_config.buzzerEnabled;
-  portalStatus.buzzerMuted = isBuzzerMutedBySwitch();
   portalStatus.hasBattery = m_hasBatteryTelemetry;
   portalStatus.batteryVoltage = m_lastBatteryVoltage;
   portalStatus.batteryPercent = m_lastBatteryPercent;
@@ -397,13 +418,12 @@ void AirSensorApp::printStatus(uint32_t nowMs) {
 
   m_lastStatusLogAtMs = nowMs;
   Serial.printf(
-      "state=%s wifi=%s ap=%s env_ok=%s switch=%s action=%s rssi=%d vbat=%.3f temp=%.2f hum=%.2f press=%.2f uuid=%s\n",
-      stateLabel(),
-                m_connectivity.isStationConnected() ? "up" : "down", m_connectivity.isAccessPointActive() ? "on" : "off",
-                m_envSensorOk ? "yes" : "no", isSwitchActive() ? "active" : "idle", m_config.switchAction.c_str(),
-                m_connectivity.rssi(), m_lastBatteryVoltage, m_lastSample.temperatureC,
-                m_lastSample.humidityPct, m_lastSample.pressureHpa,
-                m_config.deviceUuid.length() > 0 ? m_config.deviceUuid.c_str() : "-");
+      "state=%s wifi=%s ap=%s bme=%s scd30=%s ready=%s rssi=%d vbat=%.3f temp=%.2f hum=%.2f press=%.2f co2=%d uuid=%s\n",
+      stateLabel(), m_connectivity.isStationConnected() ? "up" : "down", m_connectivity.isAccessPointActive() ? "on" : "off",
+      m_bmeSensorOk ? "yes" : "no", m_scd30SensorOk ? "yes" : "no", hasCompleteSample() ? "yes" : "no",
+      m_connectivity.rssi(), m_lastBatteryVoltage, m_lastSample.temperatureC, m_lastSample.humidityPct,
+      m_lastSample.pressureHpa, m_lastSample.co2Ppm,
+      m_config.deviceUuid.length() > 0 ? m_config.deviceUuid.c_str() : "-");
 }
 
 void AirSensorApp::printConfigToSerial() const {
@@ -418,26 +438,7 @@ void AirSensorApp::printConfigToSerial() const {
   Serial.printf("  battery_empty_voltage=%.3f\n", m_config.batteryEmptyVoltage);
   Serial.printf("  battery_full_voltage=%.3f\n", m_config.batteryFullVoltage);
   Serial.printf("  buzzer_enabled=%s\n", m_config.buzzerEnabled ? "true" : "false");
-  Serial.printf("  switch_action=%s\n", m_config.switchAction.c_str());
   Serial.printf("  device_uuid=%s\n", m_config.deviceUuid.length() > 0 ? m_config.deviceUuid.c_str() : "-");
-}
-
-void AirSensorApp::enterTimedSleep(const char *reason) {
-  const uint64_t durationUs = sleepDurationUs();
-
-  Serial.print(F("Entering timed sleep: "));
-  Serial.println(reason ? reason : "requested");
-  Serial.printf("Wake in %llu ms\n", durationUs / 1000ULL);
-  Serial.flush();
-
-  stopBuzzerTone();
-  WiFi.disconnect(false, false);
-  WiFi.mode(WIFI_OFF);
-  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-  esp_sleep_enable_timer_wakeup(durationUs);
-
-  delay(20);
-  esp_deep_sleep_start();
 }
 
 void AirSensorApp::clearAccessToken() {
@@ -447,23 +448,52 @@ void AirSensorApp::clearAccessToken() {
 }
 
 bool AirSensorApp::initBmeIfNeeded(uint32_t nowMs) {
-  if (m_envSensorOk) {
+  if (m_bmeSensorOk) {
     return true;
   }
 
-  if (nowMs - m_lastBmeInitAttemptAtMs < 30000 && m_lastBmeInitAttemptAtMs != 0) {
+  if (nowMs - m_lastBmeInitAttemptAtMs < kSensorInitRetryMs && m_lastBmeInitAttemptAtMs != 0) {
     return false;
   }
 
   m_lastBmeInitAttemptAtMs = nowMs;
-  m_envSensorOk = m_bme.begin(kBmePrimaryAddress, &Wire) || m_bme.begin(kBmeSecondaryAddress, &Wire);
-  if (m_envSensorOk) {
+  m_bmeSensorOk = m_bme.begin(kBmePrimaryAddress, &Wire) || m_bme.begin(kBmeSecondaryAddress, &Wire);
+  if (m_bmeSensorOk) {
     Serial.println(F("BME280 ready"));
   } else {
     Serial.println(F("BME280 not detected, scanning I2C bus"));
     logI2cScan();
   }
-  return m_envSensorOk;
+  return m_bmeSensorOk;
+}
+
+bool AirSensorApp::initScd30IfNeeded(uint32_t nowMs) {
+  if (m_scd30SensorOk) {
+    return true;
+  }
+
+  if (nowMs - m_lastScd30InitAttemptAtMs < kSensorInitRetryMs && m_lastScd30InitAttemptAtMs != 0) {
+    return false;
+  }
+
+  m_lastScd30InitAttemptAtMs = nowMs;
+  m_scd30SensorOk = m_scd30.begin(kScd30Address, &Wire);
+  if (!m_scd30SensorOk) {
+    Serial.println(F("SCD30 not detected, scanning I2C bus"));
+    logI2cScan();
+    return false;
+  }
+
+  const uint16_t intervalSec = sampleIntervalSeconds(m_config.sampleIntervalMs);
+  if (!m_scd30.startContinuousMeasurement()) {
+    Serial.println(F("SCD30 continuous measurement start failed"));
+  }
+  if (!m_scd30.setMeasurementInterval(intervalSec)) {
+    Serial.printf("SCD30 measurement interval set failed: %u s\n", intervalSec);
+  }
+
+  Serial.println(F("SCD30 ready"));
+  return true;
 }
 
 void AirSensorApp::logI2cScan() {
@@ -477,6 +507,11 @@ void AirSensorApp::logI2cScan() {
 
     foundAnyDevice = true;
     Serial.printf("I2C device found at 0x%02X", address);
+    if (address == kScd30Address) {
+      Serial.println(F(" (SCD30)"));
+      continue;
+    }
+
     const uint8_t chipId = readI2cRegister(address, kBmeChipIdRegister);
     if (chipId == kBmeChipId) {
       Serial.println(F(" chip_id=0x60 (BME280)"));
@@ -509,31 +544,12 @@ uint8_t AirSensorApp::readI2cRegister(uint8_t address, uint8_t reg) {
   return Wire.read();
 }
 
-bool AirSensorApp::isSwitchActive() const {
-  return digitalRead(kSwitchPin) == LOW;
-}
-
-bool AirSensorApp::isBuzzerMutedBySwitch() const {
-  return m_config.switchAction == "mute_buzzer" && isSwitchActive();
-}
-
 bool AirSensorApp::isBuzzerOutputEnabled() const {
-  return m_config.buzzerEnabled && !isBuzzerMutedBySwitch();
+  return m_config.buzzerEnabled;
 }
 
-bool AirSensorApp::shouldEnterSleepFromSwitch() const {
-  return m_config.switchAction == "sleep" && isSwitchActive();
-}
-
-uint64_t AirSensorApp::sleepDurationUs() const {
-  uint32_t sleepMs = m_config.sampleIntervalMs;
-  if (sleepMs < kMinSwitchSleepMs) {
-    sleepMs = kMinSwitchSleepMs;
-  } else if (sleepMs > kMaxSwitchSleepMs) {
-    sleepMs = kMaxSwitchSleepMs;
-  }
-
-  return static_cast<uint64_t>(sleepMs) * 1000ULL;
+bool AirSensorApp::hasCompleteSample() const {
+  return m_measurementReady && m_lastSample.envOk && m_lastSample.co2Ppm >= 0;
 }
 
 const char *AirSensorApp::stateLabel() const {
