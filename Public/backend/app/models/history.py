@@ -37,8 +37,7 @@ class AirSensorData(Base):
     temperature: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     humidity: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     pressure: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
-    co2_ppm: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    gas_level: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
+    co2_ppm: Mapped[int | None] = mapped_column("CO2_ppm", Integer, nullable=True)
     vbat: Mapped[Decimal | None] = mapped_column(Numeric(6, 3), nullable=True)
     rssi: Mapped[int | None] = mapped_column(Integer, nullable=True)
     payload: Mapped[dict[str, Any]] = mapped_column(

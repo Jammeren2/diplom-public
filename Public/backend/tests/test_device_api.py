@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from httpx import AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.models.history import AirSensorData
 from tests.helpers import (
@@ -226,6 +226,8 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient, ses
     async with session_factory() as session:
         row_count = await session.scalar(select(func.count()).select_from(AirSensorData))
         assert row_count == 1
+        stored_co2 = await session.scalar(text('SELECT "CO2_ppm" FROM airsensor_data LIMIT 1'))
+        assert stored_co2 == 611
 
     air_status_response = await client.post(
         f"/api/v1/devices/{device_uuid}/air/status",
@@ -266,7 +268,7 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient, ses
     assert len(sensor_history_payload["data"]) == 1
     assert sensor_history_payload["data"][0]["payload"]["message"] == "sensor_data"
     assert sensor_history_payload["data"][0]["co2_ppm"] == 611
-    assert sensor_history_payload["data"][0]["gas_level"] is None
+    assert "gas_level" not in sensor_history_payload["data"][0]
 
     detail_response = await client.get(f"/api/v1/devices/{device_uuid}", headers=user_headers)
     detail_payload = assert_ok_response(detail_response)

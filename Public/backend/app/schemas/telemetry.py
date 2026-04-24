@@ -125,7 +125,6 @@ class SensorDataRead(BaseModel):
     humidity: Decimal | None
     pressure: Decimal | None
     co2_ppm: int | None
-    gas_level: Decimal | None
     vbat: Decimal | None
     rssi: int | None
     payload: dict[str, Any]
