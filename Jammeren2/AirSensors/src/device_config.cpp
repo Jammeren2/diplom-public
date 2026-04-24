@@ -42,7 +42,6 @@ void sanitizeConfig(DeviceConfig &config) {
   config.deviceUuid.trim();
   config.accessToken.trim();
   config.registeredHardwareHash.trim();
-  config.switchAction.trim();
 
   config.sampleIntervalMs = clampInterval(config.sampleIntervalMs, 2000);
   config.publishIntervalMs = clampInterval(config.publishIntervalMs, 5000);
@@ -64,15 +63,6 @@ void sanitizeConfig(DeviceConfig &config) {
   config.batteryFullVoltage = clampFloat(config.batteryFullVoltage, 2.5f, 5.5f, 4.2f);
   if (config.batteryFullVoltage <= config.batteryEmptyVoltage) {
     config.batteryFullVoltage = config.batteryEmptyVoltage + 0.5f;
-  }
-
-  config.switchAction.toLowerCase();
-  if (config.switchAction == "deep_sleep") {
-    config.switchAction = "sleep";
-  }
-
-  if (config.switchAction != "sleep" && config.switchAction != "mute_buzzer" && config.switchAction != "none") {
-    config.switchAction = "none";
   }
 }
 
@@ -137,7 +127,6 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
   config.batteryFullVoltage = preferences.getFloat("batt_full", 4.2f);
   config.buzzerEnabled = preferences.getBool("buzz_en", false);
   config.deviceClaimed = preferences.getBool("claimed", false);
-  config.switchAction = preferences.getString("sw_action", "none");
 
   preferences.end();
 
@@ -174,7 +163,6 @@ bool DeviceConfigStore::save(const DeviceConfig &config) {
   preferences.putFloat("batt_full", normalized.batteryFullVoltage);
   preferences.putBool("buzz_en", normalized.buzzerEnabled);
   preferences.putBool("claimed", normalized.deviceClaimed);
-  preferences.putString("sw_action", normalized.switchAction);
 
   preferences.end();
   return true;

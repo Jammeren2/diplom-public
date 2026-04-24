@@ -282,11 +282,11 @@ String ConnectivityManager::buildStatusJson(uint32_t nowMs) const {
   document["api_base_url"] = m_config ? m_config->apiBaseUrl : "";
   document["device_uuid"] = m_portalStatus.deviceUuid;
   document["token_present"] = m_portalStatus.accessTokenPresent;
-  document["env_sensor_ok"] = m_portalStatus.envSensorOk;
-  document["switch_active"] = m_portalStatus.switchActive;
-  document["switch_action"] = m_portalStatus.switchAction;
+  document["env_sensor_ok"] = m_portalStatus.bme280Ok;
+  document["bme280_ok"] = m_portalStatus.bme280Ok;
+  document["scd30_ok"] = m_portalStatus.scd30Ok;
+  document["measurement_ready"] = m_portalStatus.measurementReady;
   document["buzzer_enabled"] = m_portalStatus.buzzerEnabled;
-  document["buzzer_muted"] = m_portalStatus.buzzerMuted;
   document["has_battery"] = m_portalStatus.hasBattery;
   if (m_portalStatus.hasBattery && !isnan(m_portalStatus.batteryVoltage)) {
     document["battery_v"] = m_portalStatus.batteryVoltage;
@@ -337,8 +337,8 @@ String ConnectivityManager::buildHtmlPage(uint32_t nowMs) const {
   html += "<div class='card'><strong>Device UUID</strong><br>";
   html += escapeHtml(m_portalStatus.deviceUuid.length() > 0 ? m_portalStatus.deviceUuid : "-");
   html += "</div>";
-  html += "<div class='card'><strong>Switch</strong><br>";
-  html += escapeHtml(m_portalStatus.switchAction + String(" / ") + (m_portalStatus.switchActive ? "active" : "idle"));
+  html += "<div class='card'><strong>Measurements</strong><br>";
+  html += escapeHtml(m_portalStatus.measurementReady ? "ready" : "waiting");
   html += "</div>";
   html += "</div>";
 
@@ -352,15 +352,11 @@ String ConnectivityManager::buildHtmlPage(uint32_t nowMs) const {
           escapeHtml(m_accessPointActive ? WiFi.softAPIP().toString() : "-") + "</div>";
   html += "</div>";
 
-  html += F("<h2>Backend</h2><div class='grid'>");
-  html += "<div class='card'><strong>API Base URL</strong><br>" +
-          escapeHtml(m_config ? m_config->apiBaseUrl : String()) + "</div>";
-  html += "<div class='card'><strong>Backend Error</strong><br>" +
-          escapeHtml(m_portalStatus.backendError.length() > 0 ? m_portalStatus.backendError : "-") + "</div>";
-  html += "<div class='card'><strong>Buzzer</strong><br>" +
-          escapeHtml(String(m_portalStatus.buzzerEnabled ? "enabled" : "disabled") +
-                     (m_portalStatus.buzzerMuted ? " / muted" : "")) +
-          "</div>";
+  html += F("<h2>Sensors</h2><div class='grid'>");
+  html += "<div class='card'><strong>BME280</strong><br>" +
+          escapeHtml(m_portalStatus.bme280Ok ? "ready" : "not ready") + "</div>";
+  html += "<div class='card'><strong>SCD30</strong><br>" +
+          escapeHtml(m_portalStatus.scd30Ok ? "ready" : "not ready") + "</div>";
   html += "<div class='card'><strong>Battery</strong><br>";
   if (m_portalStatus.hasBattery && !isnan(m_portalStatus.batteryVoltage)) {
     html += escapeHtml(String(m_portalStatus.batteryVoltage, 3) + " V");
@@ -371,6 +367,15 @@ String ConnectivityManager::buildHtmlPage(uint32_t nowMs) const {
     html += "-";
   }
   html += "</div>";
+  html += "<div class='card'><strong>Buzzer</strong><br>" +
+          escapeHtml(m_portalStatus.buzzerEnabled ? "enabled" : "disabled") + "</div>";
+  html += "</div>";
+
+  html += F("<h2>Backend</h2><div class='grid'>");
+  html += "<div class='card'><strong>API Base URL</strong><br>" +
+          escapeHtml(m_config ? m_config->apiBaseUrl : String()) + "</div>";
+  html += "<div class='card'><strong>Backend Error</strong><br>" +
+          escapeHtml(m_portalStatus.backendError.length() > 0 ? m_portalStatus.backendError : "-") + "</div>";
   html += "</div>";
 
   html += F("<h2>Update Wi-Fi</h2><form method='post' action='/wifi'>");

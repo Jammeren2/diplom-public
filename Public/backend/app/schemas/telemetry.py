@@ -57,13 +57,13 @@ class AirStatusData(BaseModel):
     status_interval_ms: int | None = Field(None, ge=0, description="Air station status interval")
     mq_enabled_mask: int | None = Field(None, ge=0, description="Air station MQ mask")
     mq_active: int | None = Field(None, ge=0, description="Count of active MQ channels")
-    env_sensor_ok: bool | None = Field(None, description="Whether BME sensor is operational")
+    env_sensor_ok: bool | None = Field(None, description="Whether BME280 sensor is operational")
+    bme280_ok: bool | None = Field(None, description="Whether BME280 sensor is operational")
+    scd30_ok: bool | None = Field(None, description="Whether SCD30 sensor is operational")
+    measurement_ready: bool | None = Field(None, description="Whether the device has a complete publishable reading")
     has_battery: bool | None = Field(None, description="Whether battery telemetry is present")
     battery_pct: int | None = Field(None, ge=0, le=100, description="Battery percentage")
-    switch_active: bool | None = Field(None, description="Current state of the AirSensor switch")
-    switch_action: str | None = Field(None, description="Action assigned to the AirSensor switch")
     buzzer_enabled: bool | None = Field(None, description="Whether buzzer is enabled by remote configuration")
-    buzzer_muted: bool | None = Field(None, description="Whether buzzer output is muted by the switch")
 
 
 class AirStatusRequest(DeviceEnvelope):
@@ -86,6 +86,7 @@ class AirSensorDataPayload(BaseModel):
     temp_c: float | None = Field(None, description="Temperature in Celsius")
     humidity_pct: float | None = Field(None, description="Relative humidity percent")
     pressure_hpa: float | None = Field(None, description="Atmospheric pressure in hPa")
+    co2_ppm: int | None = Field(None, ge=0, description="CO2 concentration in ppm")
     battery_ok: bool | None = Field(None, description="Whether battery reading is valid")
     battery_v: float | None = Field(None, description="Battery voltage")
     battery_pct: int | None = Field(None, ge=0, le=100, description="Battery charge percent")
@@ -123,6 +124,7 @@ class SensorDataRead(BaseModel):
     temperature: Decimal | None
     humidity: Decimal | None
     pressure: Decimal | None
+    co2_ppm: int | None
     gas_level: Decimal | None
     vbat: Decimal | None
     rssi: int | None

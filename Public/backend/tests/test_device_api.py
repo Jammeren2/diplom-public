@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from httpx import AsyncClient
+from sqlalchemy import func, select
 
+from app.models.history import AirSensorData
 from tests.helpers import (
     assert_ok_response,
     build_auth_headers,
@@ -133,7 +135,7 @@ async def test_impact_device_claim_config_and_telemetry_flow(client: AsyncClient
     assert impact_history_payload["data"][0]["severity"] == "strong"
 
 
-async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> None:
+async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient, session_factory) -> None:
     user_data = await register_dashboard_user(client, username_prefix="air_owner")
     user_headers = build_auth_headers(user_data["access_token"])
 
@@ -208,6 +210,7 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
                 "temp_c": 24.1,
                 "humidity_pct": 42.6,
                 "pressure_hpa": 754.3,
+                "co2_ppm": 611,
                 "battery_ok": True,
                 "battery_v": 4.08,
                 "battery_pct": 86,
@@ -219,6 +222,10 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
         },
     )
     assert_ok_response(air_data_response)
+
+    async with session_factory() as session:
+        row_count = await session.scalar(select(func.count()).select_from(AirSensorData))
+        assert row_count == 1
 
     air_status_response = await client.post(
         f"/api/v1/devices/{device_uuid}/air/status",
@@ -235,14 +242,21 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
                 "publish_interval_ms": 5000,
                 "status_interval_ms": 10000,
                 "mq_enabled_mask": 31,
-                "mq_active": 3,
+                "mq_active": 0,
                 "env_sensor_ok": True,
+                "bme280_ok": True,
+                "scd30_ok": True,
+                "measurement_ready": True,
                 "has_battery": True,
                 "battery_pct": 86,
             },
         },
     )
     assert_ok_response(air_status_response)
+
+    async with session_factory() as session:
+        row_count = await session.scalar(select(func.count()).select_from(AirSensorData))
+        assert row_count == 1
 
     sensor_history_response = await client.get(
         f"/api/v1/devices/{device_uuid}/sensor-data",
@@ -251,22 +265,25 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
     sensor_history_payload = assert_ok_response(sensor_history_response)
     assert len(sensor_history_payload["data"]) == 1
     assert sensor_history_payload["data"][0]["payload"]["message"] == "sensor_data"
-    assert float(sensor_history_payload["data"][0]["gas_level"]) == 63.0
+    assert sensor_history_payload["data"][0]["co2_ppm"] == 611
+    assert sensor_history_payload["data"][0]["gas_level"] is None
 
     detail_response = await client.get(f"/api/v1/devices/{device_uuid}", headers=user_headers)
     detail_payload = assert_ok_response(detail_response)
     assert detail_payload["data"]["device_type"] == "AirQualityStation"
     assert detail_payload["data"]["hardware_hash"] == "air-hash-778899-updated"
+    assert detail_payload["data"]["recent_sensor_data"][0]["co2_ppm"] == 611
     assert detail_payload["data"]["recent_sensor_data"][0]["payload"]["data"]["battery_pct"] == 86
+    assert detail_payload["data"]["last_status_payload"]["data"]["measurement_ready"] is True
 
     update_config_response = await client.put(
         f"/api/v1/devices/{device_uuid}/config",
         headers=user_headers,
-        json={"SwitchAction": "sleep", "buzzer_enabled": True},
+        json={"sample_interval_ms": 2500, "buzzer_enabled": True},
     )
     update_config_payload = assert_ok_response(update_config_response)
     assert update_config_payload["data"]["configuration"] == {
-        "switch_action": "sleep",
+        "sample_interval_ms": 2500,
         "buzzer_enabled": True,
     }
 
@@ -276,6 +293,6 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient) -> 
     )
     device_config_payload = assert_ok_response(device_config_response)
     assert device_config_payload["data"]["configuration"] == {
-        "switch_action": "sleep",
+        "sample_interval_ms": 2500,
         "buzzer_enabled": True,
     }

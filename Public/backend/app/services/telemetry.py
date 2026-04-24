@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import utcnow
 from app.models.device import Device
-from app.models.history import ImpactEvent, SensorData
+from app.models.history import AirSensorData, ImpactEvent
 from app.schemas.telemetry import (
     AirSensorDataRequest,
     AirStatusRequest,
@@ -76,16 +76,15 @@ class TelemetryService:
     ) -> TelemetryAccepted:
         recorded_at = utcnow()
         data = payload.data.model_dump(exclude_none=True)
-        gas_level = self._extract_gas_level(payload)
 
         session.add(
-            SensorData(
+            AirSensorData(
                 device_uuid=device.uuid,
                 timestamp=recorded_at,
                 temperature=self._to_decimal(payload.data.temp_c),
                 humidity=self._to_decimal(payload.data.humidity_pct),
                 pressure=self._to_decimal(payload.data.pressure_hpa),
-                gas_level=self._to_decimal(gas_level),
+                co2_ppm=payload.data.co2_ppm,
                 vbat=self._to_decimal(payload.data.battery_v),
                 rssi=payload.data.rssi,
                 payload={
@@ -117,19 +116,6 @@ class TelemetryService:
             data=payload.data.model_dump(exclude_none=True),
             battery_voltage=payload.data.vbat,
         )
-
-    def _extract_gas_level(self, payload: AirSensorDataRequest) -> int | None:
-        candidates: list[int] = []
-        for item in payload.data.mq:
-            if item.percent is not None:
-                candidates.append(item.percent)
-            elif item.mv is not None:
-                candidates.append(item.mv)
-            elif item.raw is not None:
-                candidates.append(item.raw)
-        if not candidates:
-            return None
-        return max(candidates)
 
     def _to_decimal(self, value: float | int | None, *, fallback: str | None = None) -> Decimal | None:
         if value is None:

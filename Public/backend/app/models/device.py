@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base, utcnow
 
 if TYPE_CHECKING:
-    from app.models.history import ImpactEvent, SensorData
+    from app.models.history import AirSensorData, ImpactEvent
     from app.models.user import User
 
 
@@ -76,7 +76,7 @@ class Device(Base):
         back_populates="device",
         cascade="all, delete-orphan",
     )
-    sensor_data: Mapped[list["SensorData"]] = relationship(
+    airsensor_data: Mapped[list["AirSensorData"]] = relationship(
         back_populates="device",
         cascade="all, delete-orphan",
     )
