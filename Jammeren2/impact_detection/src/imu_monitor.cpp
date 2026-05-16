@@ -9,6 +9,9 @@ constexpr uint16_t kAccelFsrG = 16;
 constexpr uint16_t kGyroFsrDps = 2000;
 constexpr float kAccelCountsPerG = 32768.0f / kAccelFsrG;
 constexpr uint32_t kCalibrationDurationMs = 1000;
+constexpr float kGravityFastAlpha = 0.12f;
+constexpr float kGravitySlowAlpha = 0.005f;
+constexpr float kGravityMagnitudeToleranceG = 0.20f;
 
 }  // namespace
 
@@ -99,10 +102,25 @@ bool ImuMonitor::poll(uint16_t imuFreqHz, float &accelMagnitudeG, float &tempera
     return false;
   }
 
-  const float dx = sensorData.accel_data[0] - m_gravityVector.x;
-  const float dy = sensorData.accel_data[1] - m_gravityVector.y;
-  const float dz = sensorData.accel_data[2] - m_gravityVector.z;
+  const Vec3f rawAccel{
+      static_cast<float>(sensorData.accel_data[0]),
+      static_cast<float>(sensorData.accel_data[1]),
+      static_cast<float>(sensorData.accel_data[2]),
+  };
+
+  const float dx = rawAccel.x - m_gravityVector.x;
+  const float dy = rawAccel.y - m_gravityVector.y;
+  const float dz = rawAccel.z - m_gravityVector.z;
   accelMagnitudeG = sqrtf(dx * dx + dy * dy + dz * dz) / kAccelCountsPerG;
   temperatureC = sensorData.temp_data / 128.0f + 25.0f;
+
+  const float rawMagnitudeG = sqrtf(rawAccel.x * rawAccel.x + rawAccel.y * rawAccel.y + rawAccel.z * rawAccel.z) /
+                              kAccelCountsPerG;
+  const bool looksLikeGravityOnly = fabsf(rawMagnitudeG - 1.0f) <= kGravityMagnitudeToleranceG;
+  const float alpha = looksLikeGravityOnly ? kGravityFastAlpha : kGravitySlowAlpha;
+
+  m_gravityVector.x += (rawAccel.x - m_gravityVector.x) * alpha;
+  m_gravityVector.y += (rawAccel.y - m_gravityVector.y) * alpha;
+  m_gravityVector.z += (rawAccel.z - m_gravityVector.z) * alpha;
   return true;
 }
