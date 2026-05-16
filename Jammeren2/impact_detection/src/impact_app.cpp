@@ -10,12 +10,19 @@ constexpr float kBatteryScale = 5.0f / 1023.0f;
 
 constexpr char kDeviceType[] = "ImpactDetector";
 constexpr char kRegisterPath[] = "/devices/register";
+constexpr char kAuthPath[] = "/devices/auth";
 
-constexpr uint32_t kHeartbeatIntervalMs = 5000;
-constexpr uint32_t kConfigPollIntervalMs = 5000;
+constexpr uint32_t kHeartbeatIntervalMs = 30000;
+constexpr uint32_t kConfigPollIntervalMs = 60000;
 constexpr uint32_t kRegisterRetryIntervalMs = 5000;
+constexpr uint32_t kAuthRetryIntervalMs = 5000;
+constexpr uint32_t kTokenExpiryGuardMs = 60000;
 constexpr uint32_t kImpactThrottleMs = 200;
+constexpr uint32_t kImpactRetryIntervalMs = 5000;
 constexpr uint32_t kStatusLogIntervalMs = 1000;
+constexpr uint32_t kMotionQuietBeforeNetworkMs = 1500;
+constexpr float kMotionActivityThresholdG = 0.20f;
+constexpr uint32_t kInitialConfigDelayMs = 10000;
 
 }  // namespace
 
@@ -27,6 +34,13 @@ void ImpactApp::setup() {
 
   m_feedback.begin();
   m_configStore.load(m_config);
+
+#if !defined(IMPACT_DEBUG_SERIAL) || !IMPACT_DEBUG_SERIAL
+  if (strncmp(m_config.uuid, "debug-", 6) == 0) {
+    m_config.uuid[0] = '\0';
+    m_configStore.save(m_config);
+  }
+#endif
 
   if (!m_imu.begin(m_config.imuFreqHz)) {
     fatalErrorLoop(F("ICM45686 initialization failed"));
@@ -68,6 +82,8 @@ void ImpactApp::onRegistrationMessage(JsonObjectConst root) {
   const JsonObjectConst data = root["data"];
   const char *uuid = root["uuid"] | data["uuid"] | "";
   const uint32_t payloadHash = root["hash"] | data["hash"] | 0;
+  const char *accessToken = root["access_token"] | data["access_token"] | "";
+  const uint32_t accessExpiresIn = root["access_expires_in"] | data["access_expires_in"] | 0;
 
   if (uuid[0] == '\0') {
     return;
@@ -79,8 +95,11 @@ void ImpactApp::onRegistrationMessage(JsonObjectConst root) {
 
   copyCString(m_config.uuid, uuid);
   m_configStore.save(m_config);
-  pollRemoteSetup();
-  publishHeartbeat();
+
+  if (accessToken[0] != '\0') {
+    setAccessToken(accessToken, accessExpiresIn);
+    scheduleBackgroundAfterAuth();
+  }
 
   Serial.print(F("Device UUID assigned: "));
   Serial.println(m_config.uuid);
@@ -88,10 +107,18 @@ void ImpactApp::onRegistrationMessage(JsonObjectConst root) {
 
 void ImpactApp::onSetupMessage(JsonObjectConst root) {
   const JsonObjectConst data = root["data"];
+  JsonObjectConst configData;
+  if (!data.isNull() && data["configuration"].is<JsonObjectConst>()) {
+    configData = data["configuration"].as<JsonObjectConst>();
+  } else if (!data.isNull()) {
+    configData = data;
+  } else {
+    configData = root;
+  }
 
   const auto readBool = [&](const char *key, bool fallback) {
-    if (!data.isNull() && data.containsKey(key)) {
-      return data[key].as<bool>();
+    if (!configData.isNull() && configData.containsKey(key)) {
+      return configData[key].as<bool>();
     }
     if (root.containsKey(key)) {
       return root[key].as<bool>();
@@ -100,8 +127,8 @@ void ImpactApp::onSetupMessage(JsonObjectConst root) {
   };
 
   const auto readUint = [&](const char *key, uint16_t fallback) {
-    if (!data.isNull() && data.containsKey(key)) {
-      return static_cast<uint16_t>(data[key].as<unsigned int>());
+    if (!configData.isNull() && configData.containsKey(key)) {
+      return static_cast<uint16_t>(configData[key].as<unsigned int>());
     }
     if (root.containsKey(key)) {
       return static_cast<uint16_t>(root[key].as<unsigned int>());
@@ -110,8 +137,8 @@ void ImpactApp::onSetupMessage(JsonObjectConst root) {
   };
 
   const auto readFloat = [&](const char *key, float fallback) {
-    if (!data.isNull() && data.containsKey(key)) {
-      return data[key].as<float>();
+    if (!configData.isNull() && configData.containsKey(key)) {
+      return configData[key].as<float>();
     }
     if (root.containsKey(key)) {
       return root[key].as<float>();
@@ -125,14 +152,14 @@ void ImpactApp::onSetupMessage(JsonObjectConst root) {
   updatedConfig.imuFreqHz = readUint("imu_freq", updatedConfig.imuFreqHz);
   updatedConfig.buzzerEnabled = readBool("buzzer_enabled", updatedConfig.buzzerEnabled);
 
-  if (!data.isNull() && data.containsKey("light")) {
-    updatedConfig.lightThresholdG = data["light"].as<float>();
+  if (!configData.isNull() && configData.containsKey("light")) {
+    updatedConfig.lightThresholdG = configData["light"].as<float>();
   }
-  if (!data.isNull() && data.containsKey("strong")) {
-    updatedConfig.strongThresholdG = data["strong"].as<float>();
+  if (!configData.isNull() && configData.containsKey("strong")) {
+    updatedConfig.strongThresholdG = configData["strong"].as<float>();
   }
-  if (!data.isNull() && data.containsKey("buzzer")) {
-    updatedConfig.buzzerEnabled = data["buzzer"].as<bool>();
+  if (!configData.isNull() && configData.containsKey("buzzer")) {
+    updatedConfig.buzzerEnabled = configData["buzzer"].as<bool>();
   }
 
   sanitizeConfig(updatedConfig);
@@ -145,7 +172,6 @@ void ImpactApp::onSetupMessage(JsonObjectConst root) {
     m_imu.applyRate(m_config.imuFreqHz);
   }
 
-  publishHeartbeat();
   Serial.println(F("Remote setup applied"));
 }
 
@@ -164,12 +190,16 @@ void ImpactApp::pollImu() {
     return;
   }
 
+  if (m_lastAccelMagnitudeG >= kMotionActivityThresholdG) {
+    m_lastMotionAtMs = millis();
+  }
+
   if (m_lastAccelMagnitudeG >= m_config.strongThresholdG) {
     m_feedback.triggerImpact(ImpactLevel::Strong, m_config.buzzerEnabled);
-    publishImpactEvent(ImpactLevel::Strong, m_lastAccelMagnitudeG);
+    queueImpactEvent(ImpactLevel::Strong, m_lastAccelMagnitudeG);
   } else if (m_lastAccelMagnitudeG >= m_config.lightThresholdG) {
     m_feedback.triggerImpact(ImpactLevel::Light, m_config.buzzerEnabled);
-    publishImpactEvent(ImpactLevel::Light, m_lastAccelMagnitudeG);
+    queueImpactEvent(ImpactLevel::Light, m_lastAccelMagnitudeG);
   }
 }
 
@@ -183,17 +213,40 @@ void ImpactApp::handleProtocol() {
     publishRegistration();
     m_debugRegistrationPublished = true;
   }
-#endif
-
+#else
   if (m_config.uuid[0] == '\0') {
+    if (shouldDeferBackgroundTraffic()) {
+      return;
+    }
     if (millis() - m_lastRegisterAtMs >= kRegisterRetryIntervalMs) {
       publishRegistration();
     }
     return;
   }
 
+  if (!hasFreshAccessToken()) {
+    if (shouldDeferBackgroundTraffic()) {
+      return;
+    }
+    if (millis() - m_lastAuthAtMs >= kAuthRetryIntervalMs) {
+      authenticateDevice();
+    }
+    return;
+  }
+#endif
+
+  if (m_pendingImpactQueued) {
+    publishPendingImpactEvent();
+    return;
+  }
+
+  if (shouldDeferBackgroundTraffic()) {
+    return;
+  }
+
   if (millis() - m_lastHeartbeatAtMs >= kHeartbeatIntervalMs) {
     publishHeartbeat();
+    return;
   }
 
   if (millis() - m_lastConfigPollAtMs >= kConfigPollIntervalMs) {
@@ -202,18 +255,16 @@ void ImpactApp::handleProtocol() {
 }
 
 void ImpactApp::publishRegistration() {
-  StaticJsonDocument<384> request;
-  request["status"] = "ok";
-  request["message"] = "register";
-  JsonObject data = request.createNestedObject("data");
-  data["type"] = kDeviceType;
-  data["hash"] = currentRegistrationHash();
-  data["chip_id"] = ESP.getChipId();
-  data["api_base_url"] = m_config.apiBaseUrl;
+  m_lastRegisterAtMs = millis();
 
-  StaticJsonDocument<384> response;
+  DynamicJsonDocument request(256);
+  request["type"] = kDeviceType;
+  request["hash"] = currentRegistrationHash();
+  request["chip_id"] = ESP.getChipId();
+  request["api_base_url"] = m_config.apiBaseUrl;
+
+  DynamicJsonDocument response(1536);
   if (m_connectivity.postJson(kRegisterPath, request, &response)) {
-    m_lastRegisterAtMs = millis();
     const JsonObjectConst root = response.as<JsonObjectConst>();
     if (!root.isNull()) {
       onRegistrationMessage(root);
@@ -221,21 +272,65 @@ void ImpactApp::publishRegistration() {
   }
 }
 
+void ImpactApp::authenticateDevice() {
+  if (m_config.uuid[0] == '\0') {
+    return;
+  }
+
+  clearAccessToken();
+
+  DynamicJsonDocument request(256);
+  request["device_uuid"] = m_config.uuid;
+  request["hardware_hash"] = currentRegistrationHash();
+
+  DynamicJsonDocument response(1536);
+  m_lastAuthAtMs = millis();
+  if (!m_connectivity.postJson(kAuthPath, request, &response)) {
+    const int statusCode = m_connectivity.lastStatusCode();
+    if (statusCode == 404 || statusCode == 422) {
+      m_config.uuid[0] = '\0';
+      m_configStore.save(m_config);
+    }
+    return;
+  }
+
+  const JsonObjectConst root = response.as<JsonObjectConst>();
+  const JsonObjectConst data = root["data"];
+  const char *uuid = root["device_uuid"] | data["device_uuid"] | m_config.uuid;
+  const char *accessToken = root["access_token"] | data["access_token"] | "";
+  const uint32_t accessExpiresIn = root["access_expires_in"] | data["access_expires_in"] | 0;
+
+  if (uuid[0] == '\0' || strcmp(uuid, m_config.uuid) != 0 || accessToken[0] == '\0') {
+    return;
+  }
+
+  setAccessToken(accessToken, accessExpiresIn);
+  scheduleBackgroundAfterAuth();
+  Serial.println(F("Device authenticated"));
+}
+
 void ImpactApp::publishHeartbeat() {
   if (m_config.uuid[0] == '\0') {
     return;
   }
 
-  char path[kApiPathLength];
-  snprintf(path, sizeof(path), "/devices/%s/impact/status", m_config.uuid);
+#if !defined(IMPACT_DEBUG_SERIAL) || !IMPACT_DEBUG_SERIAL
+  if (!hasFreshAccessToken()) {
+    return;
+  }
+#endif
 
-  StaticJsonDocument<384> request;
+  const String path = String("/devices/") + m_config.uuid + "/impact/status";
+
+  DynamicJsonDocument request(384);
   request["status"] = "ok";
   request["message"] = "heartbeat";
   request["uuid"] = m_config.uuid;
 
   JsonObject data = request.createNestedObject("data");
-  data["vbat"] = readBatteryVoltage();
+  const float batteryVoltage = readBatteryVoltage();
+  m_lastBatteryVoltage = batteryVoltage;
+  data["vbat"] = batteryVoltage;
   data["rssi"] = m_connectivity.wifiRssi();
   data["uptime_ms"] = millis();
   data["imu_freq"] = m_config.imuFreqHz;
@@ -244,36 +339,77 @@ void ImpactApp::publishHeartbeat() {
   data["buzzer_enabled"] = m_config.buzzerEnabled;
   data["temp_c"] = m_lastTemperatureC;
 
-  if (m_connectivity.postJson(path, request)) {
+  if (m_connectivity.postJson(path.c_str(), request)) {
     m_lastHeartbeatAtMs = millis();
+  } else if (m_connectivity.lastStatusCode() == 401) {
+    clearAccessToken();
   }
 }
 
-void ImpactApp::publishImpactEvent(ImpactLevel level, float accelMagnitudeG) {
+void ImpactApp::queueImpactEvent(ImpactLevel level, float accelMagnitudeG) {
+  if (!m_pendingImpactQueued) {
+    m_pendingImpactQueued = true;
+    m_pendingImpactLevel = level;
+    m_pendingImpactAccelG = accelMagnitudeG;
+    m_pendingImpactAtMs = millis();
+    m_lastImpactSendAttemptAtMs = 0;
+    return;
+  }
+
+  if (level == ImpactLevel::Strong && m_pendingImpactLevel != ImpactLevel::Strong) {
+    m_pendingImpactLevel = ImpactLevel::Strong;
+  }
+  if (accelMagnitudeG > m_pendingImpactAccelG) {
+    m_pendingImpactAccelG = accelMagnitudeG;
+    m_pendingImpactAtMs = millis();
+  }
+}
+
+void ImpactApp::publishPendingImpactEvent() {
+  if (!m_pendingImpactQueued || shouldDeferBackgroundTraffic()) {
+    return;
+  }
+
   if (m_config.uuid[0] == '\0') {
     return;
   }
 
+#if !defined(IMPACT_DEBUG_SERIAL) || !IMPACT_DEBUG_SERIAL
+  if (!hasFreshAccessToken()) {
+    return;
+  }
+#endif
+
   if (millis() - m_lastImpactPublishAtMs < kImpactThrottleMs) {
     return;
   }
+  if (m_lastImpactSendAttemptAtMs != 0 && millis() - m_lastImpactSendAttemptAtMs < kImpactRetryIntervalMs) {
+    return;
+  }
+  m_lastImpactSendAttemptAtMs = millis();
 
-  char path[kApiPathLength];
-  snprintf(path, sizeof(path), "/devices/%s/impact/event", m_config.uuid);
+  const String path = String("/devices/") + m_config.uuid + "/impact/event";
 
-  StaticJsonDocument<384> request;
+  DynamicJsonDocument request(384);
   request["status"] = "ok";
   request["message"] = "impact";
   request["uuid"] = m_config.uuid;
 
   JsonObject data = request.createNestedObject("data");
-  data["level"] = level == ImpactLevel::Strong ? "strong" : "light";
-  data["accel"] = accelMagnitudeG;
-  data["vbat"] = readBatteryVoltage();
-  data["uptime_ms"] = millis();
+  data["level"] = m_pendingImpactLevel == ImpactLevel::Strong ? "strong" : "light";
+  data["accel"] = m_pendingImpactAccelG;
+  const float batteryVoltage = readBatteryVoltage();
+  m_lastBatteryVoltage = batteryVoltage;
+  data["vbat"] = batteryVoltage;
+  data["uptime_ms"] = m_pendingImpactAtMs;
 
-  if (m_connectivity.postJson(path, request)) {
+  if (m_connectivity.postJson(path.c_str(), request)) {
     m_lastImpactPublishAtMs = millis();
+    m_pendingImpactQueued = false;
+    m_pendingImpactLevel = ImpactLevel::None;
+    m_pendingImpactAccelG = 0.0f;
+  } else if (m_connectivity.lastStatusCode() == 401) {
+    clearAccessToken();
   }
 }
 
@@ -282,11 +418,19 @@ void ImpactApp::pollRemoteSetup() {
     return;
   }
 
-  char path[kApiPathLength];
-  snprintf(path, sizeof(path), "/devices/%s/config", m_config.uuid);
+#if !defined(IMPACT_DEBUG_SERIAL) || !IMPACT_DEBUG_SERIAL
+  if (!hasFreshAccessToken()) {
+    return;
+  }
+#endif
 
-  StaticJsonDocument<384> response;
-  if (!m_connectivity.getJson(path, response)) {
+  const String path = String("/devices/") + m_config.uuid + "/config";
+
+  DynamicJsonDocument response(1536);
+  if (!m_connectivity.getJson(path.c_str(), response)) {
+    if (m_connectivity.lastStatusCode() == 401) {
+      clearAccessToken();
+    }
     return;
   }
 
@@ -306,7 +450,7 @@ void ImpactApp::printStatus() {
 #if defined(IMPACT_DEBUG_SERIAL) && IMPACT_DEBUG_SERIAL
   const char *transportName = "serial";
 #else
-  const char *transportName = "https";
+  const char *transportName = "backend";
 #endif
 
   Serial.printf(
@@ -315,8 +459,55 @@ void ImpactApp::printStatus() {
       m_connectivity.isApiReady() ? transportName : "down",
       m_lastAccelMagnitudeG,
       m_lastTemperatureC,
-      readBatteryVoltage(),
+      m_lastBatteryVoltage,
       m_config.uuid[0] == '\0' ? "-" : m_config.uuid);
+}
+
+bool ImpactApp::hasFreshAccessToken() const {
+  if (m_config.accessToken[0] == '\0') {
+    return false;
+  }
+
+  if (m_accessTokenExpiresAtMs == 0) {
+    return true;
+  }
+
+  return static_cast<int32_t>(m_accessTokenExpiresAtMs - millis()) > 0;
+}
+
+bool ImpactApp::shouldDeferBackgroundTraffic() const {
+  if (m_lastMotionAtMs == 0) {
+    return false;
+  }
+
+  return millis() - m_lastMotionAtMs < kMotionQuietBeforeNetworkMs;
+}
+
+void ImpactApp::scheduleBackgroundAfterAuth() {
+  const uint32_t nowMs = millis();
+  m_lastHeartbeatAtMs = nowMs;
+  m_lastConfigPollAtMs =
+      nowMs - (kConfigPollIntervalMs > kInitialConfigDelayMs ? kConfigPollIntervalMs - kInitialConfigDelayMs : 0);
+}
+
+void ImpactApp::setAccessToken(const char *token, uint32_t expiresInSec) {
+  copyCString(m_config.accessToken, token);
+  if (expiresInSec == 0) {
+    m_accessTokenExpiresAtMs = 0;
+    return;
+  }
+
+  uint32_t lifetimeMs = expiresInSec * 1000UL;
+  const uint32_t guardMs = min(kTokenExpiryGuardMs, lifetimeMs / 4U);
+  if (lifetimeMs > guardMs) {
+    lifetimeMs -= guardMs;
+  }
+  m_accessTokenExpiresAtMs = millis() + lifetimeMs;
+}
+
+void ImpactApp::clearAccessToken() {
+  m_config.accessToken[0] = '\0';
+  m_accessTokenExpiresAtMs = 0;
 }
 
 float ImpactApp::readBatteryVoltage() const {
