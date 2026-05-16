@@ -7,6 +7,10 @@ namespace {
 
 constexpr char kConfigPath[] = "/config.json";
 constexpr char kDefaultApiBaseUrl[] = "https://diplom.example.com/api/v1";
+constexpr char kLegacyHttpApiBaseUrl[] = "http://diplom.example.com/api/v1";
+constexpr uint16_t kMinimumResponsiveImuFreqHz = 400;
+constexpr float kMaximumResponsiveLightThresholdG = 0.75f;
+constexpr float kMaximumResponsiveStrongThresholdG = 2.5f;
 
 float clampf(float value, float minValue, float maxValue) {
   if (value < minValue) {
@@ -42,6 +46,9 @@ void normalizeApiBaseUrl(char *value, size_t capacity) {
   if (value[0] == '\0') {
     strncpy(value, kDefaultApiBaseUrl, capacity - 1);
     value[capacity - 1] = '\0';
+  } else if (strcmp(value, kLegacyHttpApiBaseUrl) == 0) {
+    strncpy(value, kDefaultApiBaseUrl, capacity - 1);
+    value[capacity - 1] = '\0';
   }
 
   const size_t length = strlen(value);
@@ -70,9 +77,12 @@ bool equalsIgnoreCase(const char *left, const char *right) {
 
 void sanitizeConfig(DeviceConfig &config) {
   normalizeApiBaseUrl(config.apiBaseUrl, sizeof(config.apiBaseUrl));
-  config.imuFreqHz = nearestSupportedImuFrequency(config.imuFreqHz == 0 ? 100 : config.imuFreqHz);
-  config.lightThresholdG = clampf(config.lightThresholdG, 0.2f, 12.0f);
-  config.strongThresholdG = clampf(config.strongThresholdG, 0.3f, 16.0f);
+  config.imuFreqHz = nearestSupportedImuFrequency(config.imuFreqHz == 0 ? kDefaultImuFreqHz : config.imuFreqHz);
+  if (config.imuFreqHz < kMinimumResponsiveImuFreqHz) {
+    config.imuFreqHz = kMinimumResponsiveImuFreqHz;
+  }
+  config.lightThresholdG = clampf(config.lightThresholdG, 0.2f, kMaximumResponsiveLightThresholdG);
+  config.strongThresholdG = clampf(config.strongThresholdG, 0.3f, kMaximumResponsiveStrongThresholdG);
 
   if (config.strongThresholdG <= config.lightThresholdG) {
     config.strongThresholdG = config.lightThresholdG + 0.5f;
@@ -113,9 +123,9 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
 
   copyCString(config.apiBaseUrl, document["api_base_url"] | kDefaultApiBaseUrl);
   copyCString(config.uuid, document["uuid"] | "");
-  config.imuFreqHz = document["imu_freq"] | 100;
-  config.lightThresholdG = document["light_threshold_g"] | 1.25f;
-  config.strongThresholdG = document["strong_threshold_g"] | 3.0f;
+  config.imuFreqHz = document["imu_freq"] | kDefaultImuFreqHz;
+  config.lightThresholdG = document["light_threshold_g"] | kDefaultLightThresholdG;
+  config.strongThresholdG = document["strong_threshold_g"] | kDefaultStrongThresholdG;
   config.buzzerEnabled = document["buzzer_enabled"] | true;
 
   sanitizeConfig(config);

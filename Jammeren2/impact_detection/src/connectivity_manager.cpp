@@ -4,14 +4,14 @@ namespace {
 
 constexpr char kConfigPortalSsid[] = "ImpactDetector";
 constexpr uint32_t kWifiReconnectTimeoutMs = 15000;
-constexpr uint16_t kHttpTimeoutMs = 8000;
+constexpr uint16_t kHttpTimeoutMs = 10000;
 
 }  // namespace
 
 ConnectivityManager *ConnectivityManager::s_instance = nullptr;
 
 ConnectivityManager::ConnectivityManager()
-    : m_apiBaseUrlParameter("api_base_url", "HTTPS API base URL", m_portalApiBaseUrl, kApiBaseUrlLength) {}
+    : m_apiBaseUrlParameter("api_base_url", "HTTP(S) API base URL", m_portalApiBaseUrl, kApiBaseUrlLength) {}
 
 void ConnectivityManager::begin(DeviceConfig &config, ConnectivityEvents &events) {
   m_config = &config;
@@ -41,6 +41,10 @@ bool ConnectivityManager::isApiReady() const {
 
 int ConnectivityManager::wifiRssi() const {
   return WiFi.RSSI();
+}
+
+int ConnectivityManager::lastStatusCode() const {
+  return m_lastStatusCode;
 }
 
 bool ConnectivityManager::getJson(const char *path, JsonDocument &response) {
@@ -161,7 +165,15 @@ void ConnectivityManager::handleWifi() {
 }
 
 bool ConnectivityManager::requestJson(const char *method, const char *path, JsonDocument *request, JsonDocument *response) {
+  m_lastStatusCode = 0;
+
   if (!isApiReady() || !method || !path) {
+    return false;
+  }
+
+  const bool isGet = strcmp(method, "GET") == 0;
+  const bool isPost = strcmp(method, "POST") == 0;
+  if (!isGet && !isPost) {
     return false;
   }
 
@@ -174,50 +186,71 @@ bool ConnectivityManager::requestJson(const char *method, const char *path, Json
     return false;
   }
 
-  m_tlsClient.setBufferSizes(512, 512);
-  m_tlsClient.setInsecure();
+  HTTPClient *http = new HTTPClient();
+  if (!http) {
+    Serial.println(F("HTTP allocation failed"));
+    return false;
+  }
 
-  HTTPClient http;
-  http.setTimeout(kHttpTimeoutMs);
-  http.setReuse(false);
+  http->setTimeout(kHttpTimeoutMs);
+  http->setReuse(false);
 
-  if (!http.begin(m_tlsClient, url)) {
-    Serial.println(F("HTTPS begin failed"));
+  const bool useTls = url.startsWith("https://");
+  bool beginOk = false;
+  if (useTls) {
+    m_tlsClient.setBufferSizes(512, 512);
+    m_tlsClient.setTimeout(kHttpTimeoutMs);
+    m_tlsClient.setInsecure();
+    beginOk = http->begin(m_tlsClient, url);
+  } else {
+    m_plainClient.setTimeout(kHttpTimeoutMs);
+    beginOk = http->begin(m_plainClient, url);
+  }
+
+  if (!beginOk) {
+    Serial.println(F("HTTP begin failed"));
+    delete http;
     return false;
   }
 
   int statusCode = -1;
   String responseBody;
 
-  if (strcmp(method, "GET") == 0) {
-    statusCode = http.GET();
-  } else if (strcmp(method, "POST") == 0) {
-    http.addHeader("Content-Type", "application/json");
+  if (isGet) {
+    if (m_config->accessToken[0] != '\0') {
+      http->addHeader("Authorization", String("Bearer ") + m_config->accessToken);
+    }
+    statusCode = http->GET();
+  } else if (isPost) {
+    http->addHeader("Content-Type", "application/json");
+    if (m_config->accessToken[0] != '\0') {
+      http->addHeader("Authorization", String("Bearer ") + m_config->accessToken);
+    }
 
     String payload;
     if (request) {
+      payload.reserve(kPayloadLength);
       serializeJson(*request, payload);
     }
-    statusCode = http.POST(payload);
-  } else {
-    http.end();
-    return false;
+    statusCode = http->POST(payload);
   }
 
-  if (statusCode > 0) {
-    responseBody = http.getString();
+  if (statusCode > 0 && response) {
+    responseBody = http->getString();
   }
-  http.end();
+  http->end();
+  delete http;
+  m_lastStatusCode = statusCode;
 
   if (statusCode < 200 || statusCode >= 300) {
-    Serial.printf("HTTPS %s %s failed: %d\n", method, path, statusCode);
+    Serial.printf("HTTP %s %s failed: %d\n", method, path, statusCode);
     return false;
   }
 
   if (response && responseBody.length() > 0) {
     const DeserializationError error = deserializeJson(*response, responseBody);
     if (error) {
-      Serial.printf("HTTPS %s %s invalid JSON: %s\n", method, path, error.c_str());
+      Serial.printf("HTTP %s %s invalid JSON: %s\n", method, path, error.c_str());
       response->clear();
       return false;
     }

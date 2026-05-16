@@ -40,6 +40,10 @@ int SerialDebugBridge::wifiRssi() const {
   return 0;
 }
 
+int SerialDebugBridge::lastStatusCode() const {
+  return 0;
+}
+
 bool SerialDebugBridge::getJson(const char *path, JsonDocument &response) {
   response.clear();
   StaticJsonDocument<256> envelope;

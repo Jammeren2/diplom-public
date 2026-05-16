@@ -29,10 +29,17 @@ class ImpactApp : public ConnectivityEvents {
   void pollImu();
   void handleProtocol();
   void publishRegistration();
+  void authenticateDevice();
   void publishHeartbeat();
-  void publishImpactEvent(ImpactLevel level, float accelMagnitudeG);
+  void queueImpactEvent(ImpactLevel level, float accelMagnitudeG);
+  void publishPendingImpactEvent();
   void pollRemoteSetup();
   void printStatus();
+  bool hasFreshAccessToken() const;
+  bool shouldDeferBackgroundTraffic() const;
+  void scheduleBackgroundAfterAuth();
+  void setAccessToken(const char *token, uint32_t expiresInSec);
+  void clearAccessToken();
   float readBatteryVoltage() const;
   uint32_t currentRegistrationHash() const;
   uint32_t calculateCrc32(const uint8_t *data, size_t length) const;
@@ -45,11 +52,20 @@ class ImpactApp : public ConnectivityEvents {
 
   float m_lastAccelMagnitudeG = 0.0f;
   float m_lastTemperatureC = 0.0f;
+  float m_lastBatteryVoltage = 0.0f;
 
   uint32_t m_lastHeartbeatAtMs = 0;
   uint32_t m_lastRegisterAtMs = 0;
+  uint32_t m_lastAuthAtMs = 0;
   uint32_t m_lastImpactPublishAtMs = 0;
+  uint32_t m_lastImpactSendAttemptAtMs = 0;
   uint32_t m_lastConfigPollAtMs = 0;
   uint32_t m_lastStatusLogAtMs = 0;
+  uint32_t m_lastMotionAtMs = 0;
+  uint32_t m_pendingImpactAtMs = 0;
+  uint32_t m_accessTokenExpiresAtMs = 0;
+  float m_pendingImpactAccelG = 0.0f;
+  ImpactLevel m_pendingImpactLevel = ImpactLevel::None;
+  bool m_pendingImpactQueued = false;
   bool m_debugRegistrationPublished = false;
 };

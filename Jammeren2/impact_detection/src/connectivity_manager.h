@@ -21,6 +21,7 @@ class ConnectivityManager {
   bool isWifiWaiting() const;
   bool isApiReady() const;
   int wifiRssi() const;
+  int lastStatusCode() const;
 
   bool getJson(const char *path, JsonDocument &response);
   bool postJson(const char *path, JsonDocument &request, JsonDocument *response = nullptr);
@@ -44,6 +45,7 @@ class ConnectivityManager {
   DeviceConfig *m_config = nullptr;
   ConnectivityEvents *m_events = nullptr;
 
+  WiFiClient m_plainClient;
   BearSSL::WiFiClientSecure m_tlsClient;
   WiFiManager m_wifiManager;
 
@@ -51,6 +53,7 @@ class ConnectivityManager {
   WiFiManagerParameter m_apiBaseUrlParameter;
 
   uint32_t m_wifiAttemptStartedAtMs = 0;
+  int m_lastStatusCode = 0;
 
   bool m_wifiPortalActive = false;
   bool m_wifiConnected = false;

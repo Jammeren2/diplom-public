@@ -15,6 +15,7 @@ class SerialDebugBridge {
   bool isWifiWaiting() const;
   bool isApiReady() const;
   int wifiRssi() const;
+  int lastStatusCode() const;
 
   bool getJson(const char *path, JsonDocument &response);
   bool postJson(const char *path, JsonDocument &request, JsonDocument *response = nullptr);

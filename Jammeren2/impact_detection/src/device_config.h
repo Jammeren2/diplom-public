@@ -4,15 +4,21 @@
 
 constexpr size_t kApiBaseUrlLength = 96;
 constexpr size_t kUuidLength = 40;
+constexpr size_t kAccessTokenLength = 384;
 constexpr size_t kApiPathLength = 128;
 constexpr size_t kPayloadLength = 512;
+
+constexpr uint16_t kDefaultImuFreqHz = 400;
+constexpr float kDefaultLightThresholdG = 0.55f;
+constexpr float kDefaultStrongThresholdG = 2.0f;
 
 struct DeviceConfig {
   char apiBaseUrl[kApiBaseUrlLength] = "https://diplom.example.com/api/v1";
   char uuid[kUuidLength] = "";
-  uint16_t imuFreqHz = 100;
-  float lightThresholdG = 1.25f;
-  float strongThresholdG = 3.0f;
+  char accessToken[kAccessTokenLength] = "";
+  uint16_t imuFreqHz = kDefaultImuFreqHz;
+  float lightThresholdG = kDefaultLightThresholdG;
+  float strongThresholdG = kDefaultStrongThresholdG;
   bool buzzerEnabled = true;
 };
 
