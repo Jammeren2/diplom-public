@@ -1,0 +1,103 @@
+export type ApiStatus = 'ok' | 'error' | 'info' | 'warning'
+
+export interface ApiEnvelope<T> {
+  status: ApiStatus
+  message: string
+  data: T | null
+}
+
+export interface HealthPayload {
+  service: string
+  version: string
+}
+
+export interface UserRead {
+  uuid: string
+  username: string
+  role: string
+  is_active: boolean
+  created_at: string
+}
+
+export interface TokenBundleResponse {
+  session_uuid: string
+  access_token: string
+  refresh_token: string
+  token_type: string
+  access_expires_in: number
+  refresh_expires_in: number
+}
+
+export interface UserAuthResponse extends TokenBundleResponse {
+  user: UserRead
+}
+
+export interface UserSessionRead {
+  uuid: string
+  created_at: string
+  expires_at: string
+  is_current: boolean
+}
+
+export type JsonValue =
+  | null
+  | string
+  | number
+  | boolean
+  | JsonValue[]
+  | { [key: string]: JsonValue }
+
+export type JsonObject = Record<string, JsonValue>
+
+export interface DeviceListItem {
+  uuid: string
+  name: string
+  device_type: string
+  hardware_hash: string
+  access_level: string
+  is_authorized: boolean
+  battery_level: string | number | null
+  last_seen: string | null
+  created_at: string
+  configuration: JsonObject
+  last_status_payload: JsonObject
+}
+
+export interface DeviceClaimResponse {
+  device: DeviceListItem
+}
+
+export interface DeviceConfigResponse {
+  device_uuid: string
+  device_type: string
+  configuration: JsonObject
+}
+
+export interface ImpactEventRead {
+  id: number
+  device_uuid: string
+  timestamp: string
+  acceleration: string | number
+  severity: string
+  vbat: string | number | null
+  payload: JsonObject
+}
+
+export interface SensorDataRead {
+  id: number
+  device_uuid: string
+  timestamp: string
+  temperature: string | number | null
+  humidity: string | number | null
+  pressure: string | number | null
+  co2_ppm: number | null
+  vbat: string | number | null
+  rssi: number | null
+  payload: JsonObject
+}
+
+export interface DeviceDetail extends DeviceListItem {
+  registration_payload: JsonObject
+  recent_impacts: ImpactEventRead[]
+  recent_sensor_data: SensorDataRead[]
+}
