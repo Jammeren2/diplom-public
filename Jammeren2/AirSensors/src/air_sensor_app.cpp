@@ -29,6 +29,7 @@ constexpr uint8_t kBmeChipId = 0x60;
 constexpr uint8_t kBmpChipId = 0x58;
 constexpr uint8_t kBatterySampleCount = 16;
 constexpr uint32_t kBatteryMaxSpreadMv = 250;
+constexpr bool kBatteryDebugEnabled = true;
 
 uint16_t sampleIntervalSeconds(uint32_t sampleIntervalMs) {
   uint32_t intervalSec = (sampleIntervalMs + 999U) / 1000U;
@@ -290,6 +291,7 @@ void AirSensorApp::updateBatteryTelemetry() {
   m_lastBatteryVoltage = NAN;
   m_lastBatteryPercent = -1;
 
+  uint32_t samplesMv[kBatterySampleCount] = {};
   uint32_t sumMv = 0;
   uint32_t minMv = UINT32_MAX;
   uint32_t maxMv = 0;
@@ -297,6 +299,7 @@ void AirSensorApp::updateBatteryTelemetry() {
 
   for (uint8_t sample = 0; sample < kBatterySampleCount; ++sample) {
     const uint32_t measuredMv = analogReadMilliVolts(kBatterySensePin);
+    samplesMv[sample] = measuredMv;
     if (measuredMv == 0) {
       continue;
     }
@@ -307,7 +310,27 @@ void AirSensorApp::updateBatteryTelemetry() {
     ++validSamples;
   }
 
+  if (kBatteryDebugEnabled) {
+    Serial.printf("Battery ADC pin=A0/D0 raw_mv=[");
+    for (uint8_t sample = 0; sample < kBatterySampleCount; ++sample) {
+      if (sample > 0) {
+        Serial.print(',');
+      }
+      Serial.print(samplesMv[sample]);
+    }
+    Serial.println(']');
+  }
+
   if (validSamples < 4 || maxMv == 0 || (maxMv - minMv) > kBatteryMaxSpreadMv) {
+    if (kBatteryDebugEnabled) {
+      const uint32_t spreadMv = (validSamples > 0 && maxMv >= minMv) ? (maxMv - minMv) : 0;
+      Serial.printf(
+          "Battery rejected: valid=%u min=%lu max=%lu spread=%lu max_allowed=%lu reason=%s\n",
+          static_cast<unsigned>(validSamples), static_cast<unsigned long>(validSamples > 0 ? minMv : 0),
+          static_cast<unsigned long>(maxMv), static_cast<unsigned long>(spreadMv),
+          static_cast<unsigned long>(kBatteryMaxSpreadMv),
+          validSamples < 4 ? "not_enough_samples" : (maxMv == 0 ? "all_zero" : "spread_too_high"));
+    }
     return;
   }
 
@@ -316,7 +339,16 @@ void AirSensorApp::updateBatteryTelemetry() {
   const float minExpectedVoltage =
       m_config.batteryEmptyVoltage > 0.2f ? (m_config.batteryEmptyVoltage - 0.2f) : m_config.batteryEmptyVoltage;
   const float maxExpectedVoltage = m_config.batteryFullVoltage + 0.8f;
+  if (kBatteryDebugEnabled) {
+    Serial.printf(
+        "Battery computed: valid=%u avg_mv=%.1f sensed_v=%.3f divider=%.3f battery_v=%.3f expected=[%.3f..%.3f]\n",
+        static_cast<unsigned>(validSamples), static_cast<float>(sumMv) / validSamples, sensedVoltage,
+        m_config.batteryDividerRatio, batteryVoltage, minExpectedVoltage, maxExpectedVoltage);
+  }
   if (batteryVoltage < minExpectedVoltage || batteryVoltage > maxExpectedVoltage) {
+    if (kBatteryDebugEnabled) {
+      Serial.println(F("Battery rejected: out_of_expected_range"));
+    }
     return;
   }
 
@@ -335,6 +367,9 @@ void AirSensorApp::updateBatteryTelemetry() {
   m_hasBatteryTelemetry = true;
   m_lastBatteryVoltage = batteryVoltage;
   m_lastBatteryPercent = batteryPercent;
+  if (kBatteryDebugEnabled) {
+    Serial.printf("Battery accepted: vbat=%.3f pct=%d\n", batteryVoltage, batteryPercent);
+  }
 }
 
 void AirSensorApp::updateBuzzer(uint32_t nowMs) {
