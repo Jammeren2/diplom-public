@@ -3,6 +3,8 @@ import type { ApiEnvelope, TokenBundleResponse } from '~/types/api'
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
+const defaultFetch: FetchLike = (input, init) => globalThis.fetch(input, init)
+
 export interface ApiClientOptions {
   apiBase: string
   backendBase: string
@@ -77,7 +79,7 @@ export class ApiClient {
   constructor(options: ApiClientOptions) {
     this.apiBase = normalizeApiBase(options.apiBase)
     this.backendBase = trimTrailingSlash(options.backendBase)
-    this.fetcher = options.fetcher ?? fetch
+    this.fetcher = options.fetcher ?? defaultFetch
     this.getAccessToken = options.getAccessToken ?? (() => null)
     this.getRefreshToken = options.getRefreshToken ?? (() => null)
     this.getAccessExpiresAt = options.getAccessExpiresAt ?? (() => null)
@@ -214,12 +216,13 @@ export class ApiClient {
     try {
       return await this.fetcher(input, init)
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
       throw new ApiRequestError(
-        'Unable to reach API. Check NUXT_PUBLIC_API_BASE, CORS, and network access.',
+        `Unable to reach API at ${input}. ${message}`,
         0,
         {
           url: input,
-          message: error instanceof Error ? error.message : String(error)
+          message
         }
       )
     }

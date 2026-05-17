@@ -1,3 +1,6 @@
+const backendBase = 'https://diplom.example.com'
+const apiBase = 'https://diplom.example.com/api/v1'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-05-16',
   modules: ['@nuxtjs/tailwindcss'],
@@ -19,8 +22,8 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      apiBase: process.env.NUXT_PUBLIC_API_BASE || 'https://diplom.example.com/api/v1',
-      backendBase: process.env.NUXT_PUBLIC_BACKEND_BASE || 'https://diplom.example.com'
+      apiBase,
+      backendBase
     }
   },
   tailwindcss: {

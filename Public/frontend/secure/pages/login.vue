@@ -27,7 +27,7 @@
       </div>
     </div>
 
-    <form class="panel p-6" @submit.prevent="submit">
+    <form class="panel p-6" novalidate @submit.prevent="submit">
       <div class="flex items-center justify-between gap-4">
         <div>
           <p class="label">Доступ</p>
@@ -90,6 +90,9 @@
 
       <div v-if="error" class="mt-5 rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-100">
         {{ error }}
+        <div v-if="errorDetails" class="mt-2 break-all text-xs text-red-100/80">
+          {{ errorDetails }}
+        </div>
       </div>
 
       <button class="btn-primary mt-6 w-full" type="submit" :disabled="auth.pending.value">
@@ -104,7 +107,7 @@
 
 <script setup lang="ts">
 import { Activity, Loader2, LogIn, RadioTower, Settings, ShieldCheck, UserPlus } from 'lucide-vue-next'
-import { getApiRequestErrorMessage } from '~/utils/apiClient'
+import { getApiRequestErrorMessage, isApiRequestError } from '~/utils/apiClient'
 
 definePageMeta({
   layout: 'auth',
@@ -116,9 +119,11 @@ const mode = ref<'login' | 'register'>('login')
 const username = ref('')
 const password = ref('')
 const error = ref('')
+const errorDetails = ref('')
 
 async function submit(): Promise<void> {
   error.value = ''
+  errorDetails.value = ''
 
   try {
     if (mode.value === 'login') {
@@ -133,6 +138,10 @@ async function submit(): Promise<void> {
       caught,
       'Не удалось выполнить запрос. Проверьте backend и параметры доступа.'
     )
+    if (isApiRequestError(caught) && caught.payload && typeof caught.payload === 'object') {
+      const payload = caught.payload as { url?: unknown; message?: unknown }
+      errorDetails.value = [payload.url, payload.message].filter(Boolean).join(' | ')
+    }
   }
 }
 </script>

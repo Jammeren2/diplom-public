@@ -3,6 +3,40 @@ import { ApiClient, ApiRequestError, getApiRequestErrorMessage } from '~/utils/a
 import type { ApiEnvelope, TokenBundleResponse } from '~/types/api'
 
 describe('ApiClient', () => {
+  it('calls the default fetch with the global context', async () => {
+    const originalFetch = globalThis.fetch
+    const contexts: unknown[] = []
+    const urls: string[] = []
+
+    globalThis.fetch = async function (this: unknown, input: string | URL | Request) {
+      contexts.push(this)
+      urls.push(String(input))
+      return jsonResponse(200, {
+        status: 'ok',
+        message: 'Logged in',
+        data: { access_token: 'token' }
+      })
+    } as typeof fetch
+
+    try {
+      const client = new ApiClient({
+        apiBase: 'https://diplom.example.com/api/v1',
+        backendBase: 'https://diplom.example.com'
+      })
+
+      await client.request('/auth/login', {
+        method: 'POST',
+        auth: false,
+        body: { username: 'operator', password: 'password123' }
+      })
+
+      expect(contexts[0]).toBe(globalThis)
+      expect(urls[0]).toBe('https://diplom.example.com/api/v1/auth/login')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
   it('unwraps ApiResponse and passes bearer token', async () => {
     const calls: RequestInit[] = []
     const client = new ApiClient({
@@ -255,7 +289,7 @@ describe('ApiClient', () => {
     >({
       name: 'ApiRequestError',
       statusCode: 0,
-      message: 'Unable to reach API. Check NUXT_PUBLIC_API_BASE, CORS, and network access.'
+      message: 'Unable to reach API at https://diplom.example.com/api/v1/auth/login. Failed to fetch'
     })
 
     expect(
