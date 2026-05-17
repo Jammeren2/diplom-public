@@ -1,0 +1,143 @@
+import type { JsonObject } from '~/types/api'
+
+export type ConfigFieldType = 'number' | 'boolean'
+
+export interface ConfigField {
+  key: string
+  label: string
+  type: ConfigFieldType
+  step?: string
+  min?: string
+  max?: string
+  description: string
+}
+
+export const impactConfigFields: ConfigField[] = [
+  {
+    key: 'imu_freq',
+    label: 'IMU, Гц',
+    type: 'number',
+    min: '1',
+    max: '1000',
+    step: '1',
+    description: 'Частота опроса IMU'
+  },
+  {
+    key: 'light_threshold_g',
+    label: 'Легкий удар, g',
+    type: 'number',
+    min: '0.01',
+    step: '0.01',
+    description: 'Порог легкого удара'
+  },
+  {
+    key: 'strong_threshold_g',
+    label: 'Сильный удар, g',
+    type: 'number',
+    min: '0.01',
+    step: '0.01',
+    description: 'Порог сильного удара'
+  },
+  {
+    key: 'buzzer_enabled',
+    label: 'Зуммер',
+    type: 'boolean',
+    description: 'Звуковая индикация'
+  }
+]
+
+export const airConfigFields: ConfigField[] = [
+  {
+    key: 'sample_interval_ms',
+    label: 'Сэмплинг, мс',
+    type: 'number',
+    min: '100',
+    max: '600000',
+    step: '100',
+    description: 'Интервал чтения датчиков'
+  },
+  {
+    key: 'publish_interval_ms',
+    label: 'Публикация, мс',
+    type: 'number',
+    min: '100',
+    max: '600000',
+    step: '100',
+    description: 'Интервал отправки измерений'
+  },
+  {
+    key: 'status_interval_ms',
+    label: 'Статус, мс',
+    type: 'number',
+    min: '100',
+    max: '600000',
+    step: '100',
+    description: 'Интервал heartbeat'
+  },
+  {
+    key: 'mq_enabled_mask',
+    label: 'MQ mask',
+    type: 'number',
+    min: '0',
+    max: '255',
+    step: '1',
+    description: 'Битовая маска MQ-каналов'
+  },
+  {
+    key: 'battery_divider_ratio',
+    label: 'Делитель АКБ',
+    type: 'number',
+    min: '0.01',
+    step: '0.01',
+    description: 'Коэффициент делителя напряжения'
+  },
+  {
+    key: 'battery_empty_voltage',
+    label: 'АКБ 0%, В',
+    type: 'number',
+    min: '0.01',
+    step: '0.01',
+    description: 'Напряжение пустой батареи'
+  },
+  {
+    key: 'battery_full_voltage',
+    label: 'АКБ 100%, В',
+    type: 'number',
+    min: '0.01',
+    step: '0.01',
+    description: 'Напряжение полной батареи'
+  },
+  {
+    key: 'buzzer_enabled',
+    label: 'Зуммер',
+    type: 'boolean',
+    description: 'Звуковая индикация'
+  }
+]
+
+export function getConfigFields(deviceType: string): ConfigField[] {
+  return deviceType === 'ImpactDetector' ? impactConfigFields : airConfigFields
+}
+
+export function buildConfigPayload(deviceType: string, values: Record<string, unknown>): JsonObject {
+  const payload: JsonObject = {}
+
+  for (const field of getConfigFields(deviceType)) {
+    const value = values[field.key]
+    if (value === null || value === undefined || value === '') {
+      continue
+    }
+
+    if (field.type === 'boolean') {
+      payload[field.key] = Boolean(value)
+      continue
+    }
+
+    const numeric = Number(value)
+    if (Number.isFinite(numeric)) {
+      payload[field.key] = numeric
+    }
+  }
+
+  return payload
+}

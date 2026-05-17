@@ -1,70 +1,52 @@
-# Getting Started with Create React App
+# Diplom Secure Dashboard
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Nuxt + Tailwind frontend для операторского dashboard дипломного проекта.
 
-## Available Scripts
+## Stack
 
-In the project directory, you can run:
+- Nuxt 4
+- Vue 3
+- Tailwind CSS через `@nuxtjs/tailwindcss`
+- Vitest для unit tests
 
-### `npm start`
+## Environment
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+По умолчанию frontend ожидает backend:
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+```env
+NUXT_PUBLIC_BACKEND_BASE=https://diplom.example.com
+NUXT_PUBLIC_API_BASE=https://diplom.example.com/api/v1
+```
 
-### `npm test`
+For local backend development, override these variables:
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+```env
+NUXT_PUBLIC_BACKEND_BASE=http://127.0.0.1:8000
+NUXT_PUBLIC_API_BASE=http://127.0.0.1:8000/api/v1
+```
 
-### `npm run build`
+Swagger/OpenAPI доступен на `https://diplom.example.com/docs`, но frontend-запросы должны идти в
+`https://diplom.example.com/api/v1`. Если в `NUXT_PUBLIC_API_BASE` случайно передать `/docs` или корень домена,
+клиент нормализует адрес к `/api/v1`.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Commands
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```powershell
+npm.cmd install
+npm.cmd run dev
+npm.cmd run build
+npm.cmd run test
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## API Coverage
 
-### `npm run eject`
+Dashboard использует:
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+- `/auth/register`, `/auth/login`, `/auth/me`, `/auth/refresh`, `/auth/logout`
+- `/auth/sessions`, `/auth/sessions/{session_uuid}`, `/auth/sessions/revoke-others`
+- `/devices`, `/devices/claim`
+- `/devices/{device_uuid}`, `/devices/{device_uuid}/config`
+- `/devices/{device_uuid}/impacts`, `/devices/{device_uuid}/sensor-data`
+- `/` и `/health`
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Device-only endpoints намеренно не вызываются из UI.
