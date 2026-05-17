@@ -238,7 +238,7 @@ void ConnectivityManager::handleWifiUpdate() {
     return;
   }
 
-  const String previousHash = computeHardwareHash(m_config->wifiSsid, m_config->wifiPassword.length());
+  const String previousClaimHash = computeLegacyHardwareHash(m_config->wifiSsid, m_config->wifiPassword.length());
   m_config->wifiSsid = ssid;
   m_config->wifiPassword = password;
   if (apiBaseUrl.length() > 0) {
@@ -247,8 +247,8 @@ void ConnectivityManager::handleWifiUpdate() {
 
   sanitizeConfig(*m_config);
 
-  const String nextHash = computeHardwareHash(m_config->wifiSsid, m_config->wifiPassword.length());
-  if (!m_config->deviceClaimed && previousHash != nextHash) {
+  const String nextClaimHash = computeLegacyHardwareHash(m_config->wifiSsid, m_config->wifiPassword.length());
+  if (!m_config->deviceClaimed && previousClaimHash != nextClaimHash) {
     m_config->deviceUuid = "";
     m_config->accessToken = "";
     m_config->accessTokenExpiresInSec = 0;

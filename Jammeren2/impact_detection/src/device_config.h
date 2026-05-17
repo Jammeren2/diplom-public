@@ -5,6 +5,7 @@
 constexpr size_t kApiBaseUrlLength = 96;
 constexpr size_t kUuidLength = 40;
 constexpr size_t kAccessTokenLength = 384;
+constexpr size_t kHardwareHashLength = 128;
 constexpr size_t kApiPathLength = 128;
 constexpr size_t kPayloadLength = 512;
 
@@ -16,6 +17,7 @@ struct DeviceConfig {
   char apiBaseUrl[kApiBaseUrlLength] = "https://diplom.example.com/api/v1";
   char uuid[kUuidLength] = "";
   char accessToken[kAccessTokenLength] = "";
+  char registeredHardwareHash[kHardwareHashLength] = "";
   uint16_t imuFreqHz = kDefaultImuFreqHz;
   float lightThresholdG = kDefaultLightThresholdG;
   float strongThresholdG = kDefaultStrongThresholdG;

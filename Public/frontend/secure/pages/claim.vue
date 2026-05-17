@@ -4,7 +4,7 @@
       <p class="label">Claim-flow</p>
       <h1 class="mt-1 text-3xl font-semibold text-white">Привязка устройства</h1>
       <p class="mt-2 text-sm text-slate-400">
-        Dashboard отправляет SSID и длину Wi-Fi пароля на `/api/v1/devices/claim`; backend сам вычисляет CRC32.
+        Dashboard отправляет SSID и длину Wi-Fi пароля на `/api/v1/devices/claim`; backend сам находит ожидающие устройства.
       </p>
     </div>
 

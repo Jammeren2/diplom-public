@@ -80,7 +80,26 @@ uint32_t calculateCrc32(const uint8_t *data, size_t length) {
   return ~crc;
 }
 
-String computeHardwareHash(const String &ssid, size_t passwordLength) {
+String deviceHardwareIdentity() {
+  const uint64_t chipId = ESP.getEfuseMac();
+  char buffer[13];
+  snprintf(
+      buffer,
+      sizeof(buffer),
+      "%04lX%08lX",
+      static_cast<unsigned long>((chipId >> 32) & 0xFFFFULL),
+      static_cast<unsigned long>(chipId & 0xFFFFFFFFULL));
+  return String("esp32c3:") + buffer;
+}
+
+String computeHardwareHash(const String &deviceType) {
+  const String identity = deviceHardwareIdentity();
+  const int separatorIndex = identity.indexOf(':');
+  const String stableId = separatorIndex >= 0 ? identity.substring(separatorIndex + 1) : identity;
+  return String("v2:") + deviceType + ":" + stableId;
+}
+
+String computeLegacyHardwareHash(const String &ssid, size_t passwordLength) {
   const String seed = ssid + String(passwordLength);
   return String(calculateCrc32(reinterpret_cast<const uint8_t *>(seed.c_str()), seed.length()));
 }

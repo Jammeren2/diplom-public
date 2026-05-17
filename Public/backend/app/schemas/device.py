@@ -16,13 +16,29 @@ class DeviceRegisterRequest(BaseModel):
         json_schema_extra={
             "example": {
                 "type": "ImpactDetector",
-                "hash": 12345678,
+                "hash": "v2:ImpactDetector:5D9A44",
+                "claim_hash": 12345678,
+                "hardware_identity": "esp8266:5D9A44",
             }
         },
     )
 
     type: str = Field(..., min_length=3, max_length=64, description="Device type identifier, for example ImpactDetector")
-    hash: int | str = Field(..., description="Hardware CRC32 hash used during claim flow")
+    hash: int | str = Field(..., description="Stable unique hardware hash used during claim flow")
+    claim_hash: int | str | None = Field(
+        None,
+        description="Legacy Wi-Fi claim hash computed from SSID and password length",
+    )
+    hardware_identity: str | None = Field(
+        None,
+        min_length=1,
+        max_length=128,
+        description="Optional raw stable device identity, for example chip id or MAC",
+    )
+    chip_id: int | str | None = Field(
+        None,
+        description="Optional board chip id kept in registration payload for diagnostics",
+    )
 
 
 class DeviceAuthRequest(BaseModel):
@@ -35,12 +51,27 @@ class DeviceAuthRequest(BaseModel):
         None,
         description="Optional replacement hash that can be updated using only device_uuid",
     )
+    claim_hash: int | str | None = Field(
+        None,
+        description="Optional Wi-Fi claim hash to keep dashboard claim flow independent from hardware identity",
+    )
 
 
 class DeviceClaimRequest(BaseModel):
-    ssid: str = Field(..., min_length=1, max_length=128, description="Wi-Fi SSID used to compute CRC32 hash")
-    password_length: int = Field(..., ge=0, le=128, description="Length of Wi-Fi password used to compute CRC32")
+    ssid: str | None = Field(None, min_length=1, max_length=128, description="Wi-Fi SSID used to compute claim hash")
+    password_length: int | None = Field(
+        None,
+        ge=0,
+        le=128,
+        description="Length of Wi-Fi password used to compute claim hash",
+    )
     device_name: str | None = Field(None, min_length=1, max_length=128, description="Optional user-defined device name")
+
+    @model_validator(mode="after")
+    def validate_claim_key(self) -> "DeviceClaimRequest":
+        if self.ssid is None or self.password_length is None:
+            raise ValueError("ssid and password_length must be provided")
+        return self
 
 
 class DeviceTokenResponse(BaseModel):

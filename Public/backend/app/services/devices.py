@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -62,6 +62,7 @@ class DeviceService:
         registration_data = payload.model_dump(exclude_none=True)
         hardware_hash = self.normalize_hardware_hash(payload.hash)
         device_type = await self._get_device_type(session, payload.type)
+        self._ensure_hardware_hash_matches_type(hardware_hash, device_type.name)
 
         stmt = (
             select(Device)
@@ -70,16 +71,31 @@ class DeviceService:
         )
         device = (await session.execute(stmt)).scalar_one_or_none()
         if device is None:
-            device = Device(
-                name=self._default_device_name(device_type.name, hardware_hash),
-                device_type=device_type,
-                hardware_hash=hardware_hash,
-                configuration=self.default_configuration(device_type.name),
-                registration_payload=registration_data,
-            )
-            session.add(device)
-            await session.flush()
+            device = await self._get_manual_split_device(session, device_type, registration_data)
+            if device is None:
+                device = Device(
+                    name=self._default_device_name(device_type.name, hardware_hash),
+                    device_type=device_type,
+                    hardware_hash=hardware_hash,
+                    configuration=self.default_configuration(device_type.name),
+                    registration_payload=registration_data,
+                )
+                session.add(device)
+                await session.flush()
+            else:
+                device.hardware_hash = hardware_hash
+                device.registration_payload = {**device.registration_payload, **registration_data}
+                if not device.configuration:
+                    device.configuration = self.default_configuration(device_type.name)
         else:
+            if device.device_type.name != device_type.name:
+                raise ApiException(
+                    status_code=409,
+                    message=(
+                        "Hardware hash is already registered for another device type. "
+                        "Update device firmware so each board uses a unique v2 hardware hash."
+                    ),
+                )
             device.device_type = device_type
             device.registration_payload = {**device.registration_payload, **registration_data}
             if not device.configuration:
@@ -114,10 +130,19 @@ class DeviceService:
         if not device.is_authorized:
             raise ApiException(status_code=403, message="Device is not claimed yet")
 
+        current_hash = self.normalize_hardware_hash(payload.hardware_hash)
+        if current_hash != device.hardware_hash:
+            raise ApiException(status_code=409, message="Hardware hash does not match this device")
+
         if payload.next_hardware_hash is not None:
             new_hash = self.normalize_hardware_hash(payload.next_hardware_hash)
-            await self._ensure_hardware_hash_available(session, new_hash, exclude_uuid=device.uuid)
-            device.hardware_hash = new_hash
+            if new_hash != device.hardware_hash:
+                self._ensure_hardware_hash_matches_type(new_hash, device.device_type.name)
+                await self._ensure_hardware_hash_available(session, new_hash, exclude_uuid=device.uuid)
+                device.hardware_hash = new_hash
+        if payload.claim_hash is not None:
+            claim_hash = self.normalize_hardware_hash(payload.claim_hash)
+            device.registration_payload = {**device.registration_payload, "claim_hash": claim_hash}
 
         device.last_seen = utcnow()
         tokens = await self._issue_device_tokens(device)
@@ -135,16 +160,31 @@ class DeviceService:
         user: User,
         payload: DeviceClaimRequest,
     ) -> DeviceClaimResponse:
-        hardware_hash = self.compute_hardware_hash(payload.ssid, payload.password_length)
+        claim_hash = self.compute_hardware_hash(payload.ssid or "", payload.password_length or 0)
+        match_condition = or_(
+            Device.registration_payload["claim_hash"].as_string() == claim_hash,
+            Device.hardware_hash == claim_hash,
+        )
 
         stmt = (
             select(Device)
             .options(selectinload(Device.device_type), selectinload(Device.access_entries))
-            .where(Device.hardware_hash == hardware_hash)
+            .where(match_condition)
+            .order_by(Device.is_authorized.asc(), Device.created_at.asc())
         )
-        device = (await session.execute(stmt)).scalar_one_or_none()
+        devices = (await session.execute(stmt)).scalars().all()
+        if not devices:
+            raise ApiException(status_code=404, message="Device with this claim data was not found")
+
+        device = None
+        for candidate in devices:
+            owner_access = next((item for item in candidate.access_entries if item.access_level == "owner"), None)
+            if owner_access is None or owner_access.user_uuid == user.uuid:
+                device = candidate
+                break
+
         if device is None:
-            raise ApiException(status_code=404, message="Device with this hardware hash was not found")
+            raise ApiException(status_code=409, message="Device is already claimed by another user")
 
         owner_access = next((item for item in device.access_entries if item.access_level == "owner"), None)
         if owner_access is not None and owner_access.user_uuid != user.uuid:
@@ -304,7 +344,12 @@ class DeviceService:
     def normalize_hardware_hash(self, value: int | str | None) -> str:
         if value is None:
             raise ApiException(status_code=400, message="hardware_hash is required for this operation")
-        return str(value).strip()
+        normalized = str(value).strip()
+        if not normalized:
+            raise ApiException(status_code=400, message="hardware_hash must not be empty")
+        if len(normalized) > 128:
+            raise ApiException(status_code=400, message="hardware_hash is too long")
+        return normalized
 
     def default_configuration(self, device_type_name: str) -> dict[str, Any]:
         if device_type_name == IMPACT_DEVICE_TYPE:
@@ -348,6 +393,33 @@ class DeviceService:
         )
         return (await session.execute(stmt)).scalar_one_or_none()
 
+    async def _get_manual_split_device(
+        self,
+        session: AsyncSession,
+        device_type: DeviceType,
+        registration_data: dict[str, Any],
+    ) -> Device | None:
+        claim_hash = registration_data.get("claim_hash")
+        if claim_hash is None:
+            return None
+
+        normalized_claim_hash = self.normalize_hardware_hash(claim_hash)
+        stmt = (
+            select(Device)
+            .options(selectinload(Device.device_type))
+            .where(
+                Device.type_id == device_type.id,
+                Device.hardware_hash.like("manual-split:%"),
+                Device.registration_payload["claim_hash"].as_string() == normalized_claim_hash,
+            )
+            .order_by(Device.created_at.asc())
+            .limit(2)
+        )
+        matches = (await session.execute(stmt)).scalars().all()
+        if len(matches) == 1:
+            return matches[0]
+        return None
+
     async def _issue_device_tokens(self, device: Device) -> _DeviceTokens:
         access_token = create_access_token(
             subject=str(device.uuid),
@@ -372,6 +444,13 @@ class DeviceService:
         existing_uuid = (await session.execute(stmt)).scalar_one_or_none()
         if existing_uuid is not None and existing_uuid != exclude_uuid:
             raise ApiException(status_code=409, message="Hardware hash is already bound to another device")
+
+    def _ensure_hardware_hash_matches_type(self, hardware_hash: str, device_type_name: str) -> None:
+        parts = hardware_hash.split(":", 2)
+        if len(parts) < 3 or parts[0] != "v2":
+            return
+        if parts[1] != device_type_name:
+            raise ApiException(status_code=409, message="Hardware hash belongs to another device type")
 
     async def _get_user_device(self, session: AsyncSession, user: User, device_uuid: UUID) -> tuple[Device, str]:
         stmt = (

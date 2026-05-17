@@ -41,7 +41,9 @@ class ImpactApp : public ConnectivityEvents {
   void setAccessToken(const char *token, uint32_t expiresInSec);
   void clearAccessToken();
   float readBatteryVoltage() const;
-  uint32_t currentRegistrationHash() const;
+  String hardwareIdentity() const;
+  String currentRegistrationHash() const;
+  String legacyRegistrationHash() const;
   uint32_t calculateCrc32(const uint8_t *data, size_t length) const;
 
   DeviceConfig m_config;

@@ -170,6 +170,7 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient, ses
         "/api/v1/devices/auth",
         json={
             "device_uuid": device_uuid,
+            "hardware_hash": hardware_hash,
             "next_hardware_hash": "air-hash-778899-updated",
         },
     )
@@ -298,3 +299,119 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient, ses
         "sample_interval_ms": 2500,
         "buzzer_enabled": True,
     }
+
+
+async def test_devices_with_same_wifi_claim_separately_by_unique_hardware_hash(client: AsyncClient) -> None:
+    user_data = await register_dashboard_user(client, username_prefix="multi_device_owner")
+    user_headers = build_auth_headers(user_data["access_token"])
+
+    ssid = "SharedFactoryWifi"
+    password_length = 12
+    claim_hash = compute_crc32_hardware_hash(ssid, password_length)
+    first_hash = "v2:ImpactDetector:5D9A44"
+    second_hash = "v2:AirQualityStation:A1B2C3D4E5F6"
+
+    first_register_response = await client.post(
+        "/api/v1/devices/register",
+        json={
+            "type": "ImpactDetector",
+            "hash": first_hash,
+            "claim_hash": claim_hash,
+            "hardware_identity": "esp8266:5D9A44",
+        },
+    )
+    assert first_register_response.status_code == 200, first_register_response.text
+    first_register_payload = first_register_response.json()
+    assert first_register_payload["status"] == "info"
+
+    second_register_response = await client.post(
+        "/api/v1/devices/register",
+        json={
+            "type": "AirQualityStation",
+            "hash": second_hash,
+            "claim_hash": claim_hash,
+            "hardware_identity": "esp32c3:A1B2C3D4E5F6",
+        },
+    )
+    assert second_register_response.status_code == 200, second_register_response.text
+    second_register_payload = second_register_response.json()
+    assert second_register_payload["status"] == "info"
+
+    assert first_register_payload["data"]["uuid"] != second_register_payload["data"]["uuid"]
+
+    first_claim_response = await client.post(
+        "/api/v1/devices/claim",
+        headers=user_headers,
+        json={"ssid": ssid, "password_length": password_length, "device_name": "Impact unit"},
+    )
+    second_claim_response = await client.post(
+        "/api/v1/devices/claim",
+        headers=user_headers,
+        json={"ssid": ssid, "password_length": password_length, "device_name": "Air unit"},
+    )
+    first_claim_payload = assert_ok_response(first_claim_response)
+    second_claim_payload = assert_ok_response(second_claim_response)
+
+    assert first_claim_payload["data"]["device"]["uuid"] == first_register_payload["data"]["uuid"]
+    assert second_claim_payload["data"]["device"]["uuid"] == second_register_payload["data"]["uuid"]
+
+    devices_response = await client.get("/api/v1/devices", headers=user_headers)
+    devices_payload = assert_ok_response(devices_response)
+    assert {item["hardware_hash"] for item in devices_payload["data"]} == {first_hash, second_hash}
+
+
+async def test_register_rejects_legacy_hash_collision_between_device_types(client: AsyncClient) -> None:
+    legacy_hash = compute_crc32_hardware_hash("SharedWifi", 12)
+
+    first_register_response = await client.post(
+        "/api/v1/devices/register",
+        json={"type": "ImpactDetector", "hash": legacy_hash},
+    )
+    assert first_register_response.status_code == 200, first_register_response.text
+    first_register_payload = first_register_response.json()
+    assert first_register_payload["status"] == "info"
+
+    second_register_response = await client.post(
+        "/api/v1/devices/register",
+        json={"type": "AirQualityStation", "hash": legacy_hash},
+    )
+    assert second_register_response.status_code == 409, second_register_response.text
+
+    repeat_first_response = await client.post(
+        "/api/v1/devices/register",
+        json={"type": "ImpactDetector", "hash": legacy_hash},
+    )
+    assert repeat_first_response.status_code == 200, repeat_first_response.text
+    repeat_first_payload = repeat_first_response.json()
+    assert repeat_first_payload["status"] == "info"
+    assert repeat_first_payload["data"]["uuid"] == first_register_payload["data"]["uuid"]
+
+
+async def test_device_auth_requires_matching_hardware_hash(client: AsyncClient) -> None:
+    user_data = await register_dashboard_user(client, username_prefix="hash_auth_owner")
+    user_headers = build_auth_headers(user_data["access_token"])
+    ssid = "AuthWifi"
+    password_length = 10
+    claim_hash = compute_crc32_hardware_hash(ssid, password_length)
+    hardware_hash = "v2:AirQualityStation:112233445566"
+
+    register_response = await client.post(
+        "/api/v1/devices/register",
+        json={"type": "AirQualityStation", "hash": hardware_hash, "claim_hash": claim_hash},
+    )
+    assert register_response.status_code == 200, register_response.text
+    register_payload = register_response.json()
+    assert register_payload["status"] == "info"
+
+    claim_response = await client.post(
+        "/api/v1/devices/claim",
+        headers=user_headers,
+        json={"ssid": ssid, "password_length": password_length},
+    )
+    assert_ok_response(claim_response)
+
+    auth_response = await client.post(
+        "/api/v1/devices/auth",
+        json={"device_uuid": register_payload["data"]["uuid"], "hardware_hash": "v2:AirQualityStation:BAD"},
+    )
+    assert auth_response.status_code == 409, auth_response.text

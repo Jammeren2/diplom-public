@@ -29,7 +29,9 @@ struct DeviceConfig {
 
 void sanitizeConfig(DeviceConfig &config);
 uint32_t calculateCrc32(const uint8_t *data, size_t length);
-String computeHardwareHash(const String &ssid, size_t passwordLength);
+String deviceHardwareIdentity();
+String computeHardwareHash(const String &deviceType);
+String computeLegacyHardwareHash(const String &ssid, size_t passwordLength);
 bool hasWifiCredentials(const DeviceConfig &config);
 bool hasFreshAccessToken(const DeviceConfig &config, uint32_t nowMs);
 

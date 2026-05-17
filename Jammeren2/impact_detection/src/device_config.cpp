@@ -123,6 +123,7 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
 
   copyCString(config.apiBaseUrl, document["api_base_url"] | kDefaultApiBaseUrl);
   copyCString(config.uuid, document["uuid"] | "");
+  copyCString(config.registeredHardwareHash, document["registered_hardware_hash"] | "");
   config.imuFreqHz = document["imu_freq"] | kDefaultImuFreqHz;
   config.lightThresholdG = document["light_threshold_g"] | kDefaultLightThresholdG;
   config.strongThresholdG = document["strong_threshold_g"] | kDefaultStrongThresholdG;
@@ -143,6 +144,7 @@ bool DeviceConfigStore::save(const DeviceConfig &config) {
   StaticJsonDocument<512> document;
   document["api_base_url"] = normalized.apiBaseUrl;
   document["uuid"] = normalized.uuid;
+  document["registered_hardware_hash"] = normalized.registeredHardwareHash;
   document["imu_freq"] = normalized.imuFreqHz;
   document["light_threshold_g"] = normalized.lightThresholdG;
   document["strong_threshold_g"] = normalized.strongThresholdG;

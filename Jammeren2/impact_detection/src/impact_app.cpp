@@ -38,6 +38,7 @@ void ImpactApp::setup() {
 #if !defined(IMPACT_DEBUG_SERIAL) || !IMPACT_DEBUG_SERIAL
   if (strncmp(m_config.uuid, "debug-", 6) == 0) {
     m_config.uuid[0] = '\0';
+    m_config.registeredHardwareHash[0] = '\0';
     m_configStore.save(m_config);
   }
 #endif
@@ -81,7 +82,6 @@ void ImpactApp::onRegistrationMessage(JsonObjectConst root) {
 
   const JsonObjectConst data = root["data"];
   const char *uuid = root["uuid"] | data["uuid"] | "";
-  const uint32_t payloadHash = root["hash"] | data["hash"] | 0;
   const char *accessToken = root["access_token"] | data["access_token"] | "";
   const uint32_t accessExpiresIn = root["access_expires_in"] | data["access_expires_in"] | 0;
 
@@ -89,11 +89,8 @@ void ImpactApp::onRegistrationMessage(JsonObjectConst root) {
     return;
   }
 
-  if (payloadHash != 0 && payloadHash != currentRegistrationHash()) {
-    return;
-  }
-
   copyCString(m_config.uuid, uuid);
+  copyCString(m_config.registeredHardwareHash, currentRegistrationHash().c_str());
   m_configStore.save(m_config);
 
   if (accessToken[0] != '\0') {
@@ -257,10 +254,12 @@ void ImpactApp::handleProtocol() {
 void ImpactApp::publishRegistration() {
   m_lastRegisterAtMs = millis();
 
-  DynamicJsonDocument request(256);
+  DynamicJsonDocument request(384);
   request["type"] = kDeviceType;
   request["hash"] = currentRegistrationHash();
+  request["claim_hash"] = legacyRegistrationHash();
   request["chip_id"] = ESP.getChipId();
+  request["hardware_identity"] = hardwareIdentity();
   request["api_base_url"] = m_config.apiBaseUrl;
 
   DynamicJsonDocument response(1536);
@@ -279,16 +278,25 @@ void ImpactApp::authenticateDevice() {
 
   clearAccessToken();
 
-  DynamicJsonDocument request(256);
+  const String currentHash = currentRegistrationHash();
+  const String knownHash =
+      m_config.registeredHardwareHash[0] != '\0' ? String(m_config.registeredHardwareHash) : legacyRegistrationHash();
+
+  DynamicJsonDocument request(384);
   request["device_uuid"] = m_config.uuid;
-  request["hardware_hash"] = currentRegistrationHash();
+  request["hardware_hash"] = knownHash;
+  request["claim_hash"] = legacyRegistrationHash();
+  if (knownHash != currentHash) {
+    request["next_hardware_hash"] = currentHash;
+  }
 
   DynamicJsonDocument response(1536);
   m_lastAuthAtMs = millis();
   if (!m_connectivity.postJson(kAuthPath, request, &response)) {
     const int statusCode = m_connectivity.lastStatusCode();
-    if (statusCode == 404 || statusCode == 422) {
+    if (statusCode == 404 || statusCode == 409 || statusCode == 422) {
       m_config.uuid[0] = '\0';
+      m_config.registeredHardwareHash[0] = '\0';
       m_configStore.save(m_config);
     }
     return;
@@ -305,6 +313,8 @@ void ImpactApp::authenticateDevice() {
   }
 
   setAccessToken(accessToken, accessExpiresIn);
+  copyCString(m_config.registeredHardwareHash, currentHash.c_str());
+  m_configStore.save(m_config);
   scheduleBackgroundAfterAuth();
   Serial.println(F("Device authenticated"));
 }
@@ -523,7 +533,20 @@ float ImpactApp::readBatteryVoltage() const {
   return (static_cast<float>(accumulator) / kSamples) * kBatteryScale;
 }
 
-uint32_t ImpactApp::currentRegistrationHash() const {
+String ImpactApp::hardwareIdentity() const {
+  char buffer[7];
+  snprintf(buffer, sizeof(buffer), "%06X", static_cast<unsigned int>(ESP.getChipId()));
+  return String("esp8266:") + buffer;
+}
+
+String ImpactApp::currentRegistrationHash() const {
+  const String identity = hardwareIdentity();
+  const int separatorIndex = identity.indexOf(':');
+  const String stableId = separatorIndex >= 0 ? identity.substring(separatorIndex + 1) : identity;
+  return String("v2:") + kDeviceType + ":" + stableId;
+}
+
+String ImpactApp::legacyRegistrationHash() const {
 #if defined(IMPACT_DEBUG_SERIAL) && IMPACT_DEBUG_SERIAL
   const String seed = String("serial:") + String(ESP.getChipId(), HEX);
 #else
@@ -531,7 +554,7 @@ uint32_t ImpactApp::currentRegistrationHash() const {
   const String passwordLength = String(WiFi.psk().length());
   const String seed = ssid + passwordLength;
 #endif
-  return calculateCrc32(reinterpret_cast<const uint8_t *>(seed.c_str()), seed.length());
+  return String(calculateCrc32(reinterpret_cast<const uint8_t *>(seed.c_str()), seed.length()));
 }
 
 uint32_t ImpactApp::calculateCrc32(const uint8_t *data, size_t length) const {

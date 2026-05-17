@@ -22,10 +22,13 @@ String joinUrl(const String &baseUrl, const String &path) {
 bool BackendClient::registerDevice(DeviceConfig &config) {
   sanitizeConfig(config);
 
-  const String currentHash = computeHardwareHash(config.wifiSsid, config.wifiPassword.length());
+  const String currentHash = computeHardwareHash(kAirDeviceType);
+  const String claimHash = computeLegacyHardwareHash(config.wifiSsid, config.wifiPassword.length());
   DynamicJsonDocument request(512);
   request["type"] = kAirDeviceType;
   request["hash"] = currentHash;
+  request["claim_hash"] = claimHash;
+  request["hardware_identity"] = deviceHardwareIdentity();
 
   String payload;
   serializeJson(request, payload);
@@ -73,10 +76,12 @@ bool BackendClient::authenticate(DeviceConfig &config) {
     return false;
   }
 
-  const String currentHash = computeHardwareHash(config.wifiSsid, config.wifiPassword.length());
+  const String currentHash = computeHardwareHash(kAirDeviceType);
+  const String claimHash = computeLegacyHardwareHash(config.wifiSsid, config.wifiPassword.length());
 
   DynamicJsonDocument request(512);
   request["device_uuid"] = config.deviceUuid;
+  request["claim_hash"] = claimHash;
   if (!config.registeredHardwareHash.isEmpty()) {
     request["hardware_hash"] = config.registeredHardwareHash;
   } else if (!currentHash.isEmpty()) {
@@ -94,6 +99,11 @@ bool BackendClient::authenticate(DeviceConfig &config) {
   if (!postJson(joinUrl(config.apiBaseUrl, "/devices/auth"), nullptr, payload, responseBody)) {
     if (m_lastStatusCode == 403) {
       config.deviceClaimed = false;
+    } else if (m_lastStatusCode == 404 || m_lastStatusCode == 409 || m_lastStatusCode == 422) {
+      config.deviceUuid = "";
+      config.registeredHardwareHash = "";
+      config.deviceClaimed = false;
+      clearToken(config);
     }
     return false;
   }
