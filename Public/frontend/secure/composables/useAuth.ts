@@ -24,7 +24,11 @@ export function useAuth() {
   const accessExpiresAt = computed(() => session.value?.accessExpiresAt ?? null)
 
   function restoreSession(): void {
-    if (!process.client || initialized.value) {
+    if (!process.client) {
+      return
+    }
+
+    if (initialized.value && session.value && isRefreshAlive(session.value)) {
       return
     }
 

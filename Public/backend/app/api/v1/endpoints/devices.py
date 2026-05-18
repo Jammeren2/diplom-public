@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -21,7 +24,7 @@ from app.schemas.device import (
     DeviceRegisterRequest,
     DeviceTokenResponse,
 )
-from app.schemas.telemetry import ImpactEventRead, SensorDataRead
+from app.schemas.telemetry import ImpactEventRead, ImpactHistoryResponse, SensorDataRead, SensorHistoryResponse
 from app.services.devices import device_service
 from app.utils.responses import api_response
 
@@ -147,6 +150,47 @@ async def list_device_impacts(
 
 
 @router.get(
+    "/{device_uuid}/history/impacts",
+    response_model=ApiResponse[ImpactHistoryResponse],
+    summary="List device impact history with dashboard filters",
+)
+async def list_filtered_device_impacts(
+    device_uuid: UUID,
+    start_at: datetime | None = Query(None, description="Inclusive start timestamp"),
+    end_at: datetime | None = Query(None, description="Inclusive end timestamp"),
+    limit: int = Query(200, ge=1, le=1000, description="Maximum number of records to return"),
+    offset: int = Query(0, ge=0, description="Records to skip after filtering"),
+    order: Literal["asc", "desc"] = Query("desc", description="Timestamp ordering"),
+    severity: Literal["light", "strong"] | None = Query(None, description="Impact severity"),
+    min_acceleration: Decimal | None = Query(None, ge=0, description="Minimum acceleration in g"),
+    max_acceleration: Decimal | None = Query(None, ge=0, description="Maximum acceleration in g"),
+    min_vbat: Decimal | None = Query(None, ge=0, description="Minimum battery voltage"),
+    max_vbat: Decimal | None = Query(None, ge=0, description="Maximum battery voltage"),
+    session: AsyncSession = Depends(get_db_session),
+    current_user=Depends(get_current_user),
+) -> dict:
+    _ensure_date_range(start_at, end_at)
+    _ensure_min_max("acceleration", min_acceleration, max_acceleration)
+    _ensure_min_max("vbat", min_vbat, max_vbat)
+    result = await device_service.list_filtered_impact_history(
+        session,
+        current_user,
+        device_uuid,
+        start_at=start_at,
+        end_at=end_at,
+        limit=limit,
+        offset=offset,
+        order=order,
+        severity=severity,
+        min_acceleration=min_acceleration,
+        max_acceleration=max_acceleration,
+        min_vbat=min_vbat,
+        max_vbat=max_vbat,
+    )
+    return api_response("ok", "Filtered impact history loaded", result.model_dump())
+
+
+@router.get(
     "/{device_uuid}/sensor-data",
     response_model=ApiResponse[list[SensorDataRead]],
     summary="List device sensor history",
@@ -159,3 +203,72 @@ async def list_device_sensor_data(
 ) -> dict:
     result = await device_service.list_sensor_history(session, current_user, device_uuid, limit)
     return api_response("ok", "Sensor history loaded", [item.model_dump() for item in result])
+
+
+@router.get(
+    "/{device_uuid}/history/sensor-data",
+    response_model=ApiResponse[SensorHistoryResponse],
+    summary="List device sensor history with dashboard filters",
+)
+async def list_filtered_device_sensor_data(
+    device_uuid: UUID,
+    start_at: datetime | None = Query(None, description="Inclusive start timestamp"),
+    end_at: datetime | None = Query(None, description="Inclusive end timestamp"),
+    limit: int = Query(200, ge=1, le=1000, description="Maximum number of records to return"),
+    offset: int = Query(0, ge=0, description="Records to skip after filtering"),
+    order: Literal["asc", "desc"] = Query("desc", description="Timestamp ordering"),
+    min_temperature: Decimal | None = Query(None, description="Minimum temperature"),
+    max_temperature: Decimal | None = Query(None, description="Maximum temperature"),
+    min_humidity: Decimal | None = Query(None, ge=0, description="Minimum humidity percent"),
+    max_humidity: Decimal | None = Query(None, ge=0, description="Maximum humidity percent"),
+    min_pressure: Decimal | None = Query(None, ge=0, description="Minimum pressure"),
+    max_pressure: Decimal | None = Query(None, ge=0, description="Maximum pressure"),
+    min_co2_ppm: int | None = Query(None, ge=0, description="Minimum CO2 ppm"),
+    max_co2_ppm: int | None = Query(None, ge=0, description="Maximum CO2 ppm"),
+    min_vbat: Decimal | None = Query(None, ge=0, description="Minimum battery voltage"),
+    max_vbat: Decimal | None = Query(None, ge=0, description="Maximum battery voltage"),
+    min_rssi: int | None = Query(None, description="Minimum RSSI"),
+    max_rssi: int | None = Query(None, description="Maximum RSSI"),
+    session: AsyncSession = Depends(get_db_session),
+    current_user=Depends(get_current_user),
+) -> dict:
+    _ensure_date_range(start_at, end_at)
+    _ensure_min_max("temperature", min_temperature, max_temperature)
+    _ensure_min_max("humidity", min_humidity, max_humidity)
+    _ensure_min_max("pressure", min_pressure, max_pressure)
+    _ensure_min_max("co2_ppm", min_co2_ppm, max_co2_ppm)
+    _ensure_min_max("vbat", min_vbat, max_vbat)
+    _ensure_min_max("rssi", min_rssi, max_rssi)
+    result = await device_service.list_filtered_sensor_history(
+        session,
+        current_user,
+        device_uuid,
+        start_at=start_at,
+        end_at=end_at,
+        limit=limit,
+        offset=offset,
+        order=order,
+        min_temperature=min_temperature,
+        max_temperature=max_temperature,
+        min_humidity=min_humidity,
+        max_humidity=max_humidity,
+        min_pressure=min_pressure,
+        max_pressure=max_pressure,
+        min_co2_ppm=min_co2_ppm,
+        max_co2_ppm=max_co2_ppm,
+        min_vbat=min_vbat,
+        max_vbat=max_vbat,
+        min_rssi=min_rssi,
+        max_rssi=max_rssi,
+    )
+    return api_response("ok", "Filtered sensor history loaded", result.model_dump())
+
+
+def _ensure_date_range(start_at: datetime | None, end_at: datetime | None) -> None:
+    if start_at is not None and end_at is not None and start_at > end_at:
+        raise ApiException(status_code=400, message="start_at must be earlier than end_at")
+
+
+def _ensure_min_max(name: str, minimum: Decimal | int | None, maximum: Decimal | int | None) -> None:
+    if minimum is not None and maximum is not None and minimum > maximum:
+        raise ApiException(status_code=400, message=f"min_{name} must not be greater than max_{name}")

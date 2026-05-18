@@ -3,6 +3,7 @@ const apiBase = 'https://diplom.example.com/api/v1'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-05-16',
+  devtools: { enabled: false },
   modules: ['@nuxtjs/tailwindcss'],
   css: ['~/assets/css/tailwind.css'],
   app: {

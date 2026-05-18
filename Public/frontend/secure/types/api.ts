@@ -96,6 +96,20 @@ export interface SensorDataRead {
   payload: JsonObject
 }
 
+export interface HistoryResponse<T> {
+  items: T[]
+  total: number
+  total_available: number
+  limit: number
+  offset: number
+  has_more: boolean
+  available_from: string | null
+  available_to: string | null
+}
+
+export type ImpactHistoryResponse = HistoryResponse<ImpactEventRead>
+export type SensorHistoryResponse = HistoryResponse<SensorDataRead>
+
 export interface DeviceDetail extends DeviceListItem {
   registration_payload: JsonObject
   recent_impacts: ImpactEventRead[]

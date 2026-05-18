@@ -128,3 +128,25 @@ class SensorDataRead(BaseModel):
     vbat: Decimal | None
     rssi: int | None
     payload: dict[str, Any]
+
+
+class ImpactHistoryResponse(BaseModel):
+    items: list[ImpactEventRead]
+    total: int
+    total_available: int
+    limit: int
+    offset: int
+    has_more: bool
+    available_from: datetime | None
+    available_to: datetime | None
+
+
+class SensorHistoryResponse(BaseModel):
+    items: list[SensorDataRead]
+    total: int
+    total_available: int
+    limit: int
+    offset: int
+    has_more: bool
+    available_from: datetime | None
+    available_to: datetime | None

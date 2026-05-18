@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import zlib
 from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -29,7 +31,7 @@ from app.schemas.device import (
     DeviceRegisterRequest,
     DeviceTokenResponse,
 )
-from app.schemas.telemetry import ImpactEventRead, SensorDataRead
+from app.schemas.telemetry import ImpactEventRead, ImpactHistoryResponse, SensorDataRead, SensorHistoryResponse
 
 IMPACT_DEVICE_TYPE = "ImpactDetector"
 AIR_DEVICE_TYPE = "AirQualityStation"
@@ -315,6 +317,129 @@ class DeviceService:
         rows = (await session.execute(stmt)).scalars().all()
         return [SensorDataRead.model_validate(item) for item in rows]
 
+    async def list_filtered_impact_history(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+        *,
+        start_at: datetime | None,
+        end_at: datetime | None,
+        limit: int,
+        offset: int,
+        order: str,
+        severity: str | None,
+        min_acceleration: Decimal | None,
+        max_acceleration: Decimal | None,
+        min_vbat: Decimal | None,
+        max_vbat: Decimal | None,
+    ) -> ImpactHistoryResponse:
+        await self._get_user_device(session, user, device_uuid)
+        filters = [ImpactEvent.device_uuid == device_uuid]
+        filters.extend(self._timestamp_filters(ImpactEvent.timestamp, start_at, end_at))
+        if severity is not None:
+            filters.append(ImpactEvent.severity == severity)
+        if min_acceleration is not None:
+            filters.append(ImpactEvent.acceleration >= min_acceleration)
+        if max_acceleration is not None:
+            filters.append(ImpactEvent.acceleration <= max_acceleration)
+        if min_vbat is not None:
+            filters.append(ImpactEvent.vbat >= min_vbat)
+        if max_vbat is not None:
+            filters.append(ImpactEvent.vbat <= max_vbat)
+
+        total_available, available_from, available_to = await self._history_totals(
+            session,
+            ImpactEvent,
+            ImpactEvent.timestamp,
+            device_uuid,
+        )
+        total = await self._filtered_count(session, ImpactEvent, filters)
+        order_by = ImpactEvent.timestamp.asc() if order == "asc" else ImpactEvent.timestamp.desc()
+        rows = (
+            await session.execute(
+                select(ImpactEvent)
+                .where(*filters)
+                .order_by(order_by, ImpactEvent.id.asc() if order == "asc" else ImpactEvent.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+        ).scalars().all()
+
+        return ImpactHistoryResponse(
+            items=[ImpactEventRead.model_validate(item) for item in rows],
+            total=total,
+            total_available=total_available,
+            limit=limit,
+            offset=offset,
+            has_more=offset + len(rows) < total,
+            available_from=available_from,
+            available_to=available_to,
+        )
+
+    async def list_filtered_sensor_history(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+        *,
+        start_at: datetime | None,
+        end_at: datetime | None,
+        limit: int,
+        offset: int,
+        order: str,
+        min_temperature: Decimal | None,
+        max_temperature: Decimal | None,
+        min_humidity: Decimal | None,
+        max_humidity: Decimal | None,
+        min_pressure: Decimal | None,
+        max_pressure: Decimal | None,
+        min_co2_ppm: int | None,
+        max_co2_ppm: int | None,
+        min_vbat: Decimal | None,
+        max_vbat: Decimal | None,
+        min_rssi: int | None,
+        max_rssi: int | None,
+    ) -> SensorHistoryResponse:
+        await self._get_user_device(session, user, device_uuid)
+        filters = [AirSensorData.device_uuid == device_uuid]
+        filters.extend(self._timestamp_filters(AirSensorData.timestamp, start_at, end_at))
+        self._append_numeric_range(filters, AirSensorData.temperature, min_temperature, max_temperature)
+        self._append_numeric_range(filters, AirSensorData.humidity, min_humidity, max_humidity)
+        self._append_numeric_range(filters, AirSensorData.pressure, min_pressure, max_pressure)
+        self._append_numeric_range(filters, AirSensorData.co2_ppm, min_co2_ppm, max_co2_ppm)
+        self._append_numeric_range(filters, AirSensorData.vbat, min_vbat, max_vbat)
+        self._append_numeric_range(filters, AirSensorData.rssi, min_rssi, max_rssi)
+
+        total_available, available_from, available_to = await self._history_totals(
+            session,
+            AirSensorData,
+            AirSensorData.timestamp,
+            device_uuid,
+        )
+        total = await self._filtered_count(session, AirSensorData, filters)
+        order_by = AirSensorData.timestamp.asc() if order == "asc" else AirSensorData.timestamp.desc()
+        rows = (
+            await session.execute(
+                select(AirSensorData)
+                .where(*filters)
+                .order_by(order_by, AirSensorData.id.asc() if order == "asc" else AirSensorData.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+        ).scalars().all()
+
+        return SensorHistoryResponse(
+            items=[SensorDataRead.model_validate(item) for item in rows],
+            total=total,
+            total_available=total_available,
+            limit=limit,
+            offset=offset,
+            has_more=offset + len(rows) < total,
+            available_from=available_from,
+            available_to=available_to,
+        )
+
     def serialize_device(self, device: Device, access_level: str) -> DeviceListItem:
         return DeviceListItem(
             uuid=device.uuid,
@@ -466,6 +591,45 @@ class DeviceService:
         if row is None:
             raise ApiException(status_code=404, message="Device not found or access denied")
         return row[0], row[1]
+
+    def _timestamp_filters(self, column: Any, start_at: datetime | None, end_at: datetime | None) -> list[Any]:
+        filters: list[Any] = []
+        if start_at is not None:
+            filters.append(column >= start_at)
+        if end_at is not None:
+            filters.append(column <= end_at)
+        return filters
+
+    def _append_numeric_range(
+        self,
+        filters: list[Any],
+        column: Any,
+        minimum: Decimal | int | None,
+        maximum: Decimal | int | None,
+    ) -> None:
+        if minimum is not None:
+            filters.append(column >= minimum)
+        if maximum is not None:
+            filters.append(column <= maximum)
+
+    async def _filtered_count(self, session: AsyncSession, model: Any, filters: list[Any]) -> int:
+        return int(await session.scalar(select(func.count()).select_from(model).where(*filters)) or 0)
+
+    async def _history_totals(
+        self,
+        session: AsyncSession,
+        model: Any,
+        timestamp_column: Any,
+        device_uuid: UUID,
+    ) -> tuple[int, datetime | None, datetime | None]:
+        row = (
+            await session.execute(
+                select(func.count(), func.min(timestamp_column), func.max(timestamp_column))
+                .select_from(model)
+                .where(model.device_uuid == device_uuid)
+            )
+        ).one()
+        return int(row[0] or 0), row[1], row[2]
 
 
 device_service = DeviceService()

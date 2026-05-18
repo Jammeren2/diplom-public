@@ -1,9 +1,10 @@
 <template>
   <div class="space-y-6">
-    <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
       <div>
-        <p class="label">Обзор</p>
+        <p class="label">Операторский центр</p>
         <h1 class="mt-1 text-3xl font-semibold text-white">Dashboard устройств</h1>
+        <p class="mt-2 text-sm text-slate-400">Мониторинг состояния, тревог и последней телеметрии.</p>
       </div>
       <div class="flex flex-wrap gap-3">
         <NuxtLink class="btn-secondary" to="/claim">
@@ -22,77 +23,136 @@
     </div>
 
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <MetricCard title="Устройства" :value="devices.length" hint="Все устройства текущего оператора">
+      <MetricCard title="Устройства" :value="devices.length" :hint="`${filteredDevices.length} после фильтра`">
         <template #icon><Cpu class="h-5 w-5" /></template>
       </MetricCard>
       <MetricCard title="Онлайн" :value="onlineCount" hint="last_seen за последние 10 минут">
         <template #icon><Activity class="h-5 w-5" /></template>
       </MetricCard>
-      <MetricCard title="Сильные удары" :value="strongImpactCount" hint="В последних загруженных событиях">
+      <MetricCard title="Сильные удары" :value="strongImpactCount" hint="в последних загруженных событиях">
         <template #icon><AlertTriangle class="h-5 w-5" /></template>
       </MetricCard>
-      <MetricCard title="Низкая батарея" :value="lowBatteryCount" hint="Ниже 20 процентов">
+      <MetricCard title="Низкая батарея" :value="lowBatteryCount" hint="ниже 20 процентов">
         <template #icon><BatteryWarning class="h-5 w-5" /></template>
       </MetricCard>
     </div>
 
-    <section class="panel overflow-hidden">
-      <div class="flex flex-col gap-2 border-b border-white/10 p-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h2 class="text-lg font-semibold text-white">Устройства</h2>
-          <p class="text-sm text-slate-400">Список доступен через `/api/v1/devices`</p>
-        </div>
-        <StatusPill :tone="devices.length ? 'green' : 'slate'">
-          {{ devices.length ? 'данные загружены' : 'пусто' }}
-        </StatusPill>
-      </div>
-
-      <div v-if="loading && !devices.length" class="p-6 text-sm text-slate-400">Загрузка устройств...</div>
-      <div v-else-if="!devices.length" class="p-6 text-sm text-slate-400">
-        У оператора пока нет привязанных устройств. Используйте экран Claim после первичной регистрации устройства.
-      </div>
-      <div v-else class="overflow-x-auto">
-        <table class="min-w-full">
-          <thead class="table-head">
-            <tr>
-              <th class="px-4 py-3">Устройство</th>
-              <th class="px-4 py-3">Тип</th>
-              <th class="px-4 py-3">Состояние</th>
-              <th class="px-4 py-3">Батарея</th>
-              <th class="px-4 py-3">Последняя связь</th>
-              <th class="px-4 py-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="device in devices" :key="device.uuid" class="hover:bg-white/[0.03]">
-              <td class="table-cell">
-                <div class="font-semibold text-white">{{ device.name }}</div>
-                <div class="text-xs text-slate-500">{{ shortId(device.uuid) }}</div>
-              </td>
-              <td class="table-cell text-slate-300">{{ device.device_type }}</td>
-              <td class="table-cell">
-                <StatusPill :tone="isRecentlySeen(device.last_seen) ? 'green' : 'slate'">
-                  {{ device.is_authorized ? 'authorized' : 'pending' }}
-                </StatusPill>
-              </td>
-              <td class="table-cell text-slate-300">{{ formatNumber(device.battery_level, '%') }}</td>
-              <td class="table-cell text-slate-300">{{ formatDate(device.last_seen) }}</td>
-              <td class="table-cell text-right">
-                <NuxtLink class="btn-secondary px-3 py-1.5 text-xs" :to="`/devices/${device.uuid}`">
-                  Открыть
-                  <ArrowRight class="h-3.5 w-3.5" />
-                </NuxtLink>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <section class="panel p-4">
+      <div class="grid gap-3 lg:grid-cols-[1fr_180px_180px_auto]">
+        <label class="space-y-2">
+          <span class="label">Поиск</span>
+          <div class="relative">
+            <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <input v-model.trim="searchTerm" class="field pl-9" placeholder="Имя, UUID или тип" type="search" />
+          </div>
+        </label>
+        <label class="space-y-2">
+          <span class="label">Статус</span>
+          <select v-model="statusFilter" class="field">
+            <option value="all">Все</option>
+            <option value="online">Онлайн</option>
+            <option value="offline">Оффлайн</option>
+            <option value="pending">Ожидают claim</option>
+          </select>
+        </label>
+        <label class="space-y-2">
+          <span class="label">Тип</span>
+          <select v-model="typeFilter" class="field">
+            <option value="all">Все типы</option>
+            <option v-for="type in deviceTypes" :key="type" :value="type">{{ type }}</option>
+          </select>
+        </label>
+        <button class="btn-secondary self-end" type="button" @click="clearFilters">
+          <SlidersHorizontal class="h-4 w-4" />
+          Сброс
+        </button>
       </div>
     </section>
 
+    <div class="grid gap-6 xl:grid-cols-[1.4fr_0.6fr]">
+      <section class="panel overflow-hidden">
+        <div class="flex flex-col gap-2 border-b border-white/10 p-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <p class="label">Устройства</p>
+            <h2 class="mt-1 text-xl font-semibold text-white">Список под наблюдением</h2>
+          </div>
+          <StatusPill :tone="filteredDevices.length ? 'green' : 'slate'">
+            {{ filteredDevices.length ? 'данные загружены' : 'пусто' }}
+          </StatusPill>
+        </div>
+
+        <div v-if="loading && !devices.length" class="p-6 text-sm text-slate-400">Загрузка устройств...</div>
+        <div v-else-if="!devices.length" class="p-6 text-sm text-slate-400">
+          У оператора пока нет привязанных устройств. Используйте экран Claim после первичной регистрации устройства.
+        </div>
+        <div v-else-if="!filteredDevices.length" class="p-6 text-sm text-slate-400">
+          По текущим фильтрам устройств нет.
+        </div>
+        <div v-else class="overflow-x-auto">
+          <table class="min-w-full">
+            <thead class="table-head">
+              <tr>
+                <th class="px-4 py-3">Устройство</th>
+                <th class="px-4 py-3">Тип</th>
+                <th class="px-4 py-3">Состояние</th>
+                <th class="px-4 py-3">Батарея</th>
+                <th class="px-4 py-3">Последняя связь</th>
+                <th class="px-4 py-3"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="device in filteredDevices" :key="device.uuid" class="hover:bg-white/[0.03]">
+                <td class="table-cell">
+                  <div class="font-semibold text-white">{{ device.name }}</div>
+                  <div class="text-xs text-slate-500">{{ shortId(device.uuid) }}</div>
+                </td>
+                <td class="table-cell text-slate-300">{{ device.device_type }}</td>
+                <td class="table-cell">
+                  <StatusPill :tone="statusTone(device)">
+                    {{ statusLabel(device) }}
+                  </StatusPill>
+                </td>
+                <td class="table-cell text-slate-300">{{ formatNumber(device.battery_level, '%') }}</td>
+                <td class="table-cell text-slate-300">{{ formatDate(device.last_seen) }}</td>
+                <td class="table-cell text-right">
+                  <NuxtLink class="btn-secondary px-3 py-1.5 text-xs" :to="`/devices/${device.uuid}`">
+                    Открыть
+                    <ArrowRight class="h-3.5 w-3.5" />
+                  </NuxtLink>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel overflow-hidden">
+        <div class="border-b border-white/10 p-4">
+          <p class="label">Внимание</p>
+          <h2 class="mt-1 text-xl font-semibold text-white">Операторские тревоги</h2>
+        </div>
+        <div v-if="!attentionItems.length" class="p-6 text-sm text-slate-400">Активных тревог нет.</div>
+        <div v-else class="divide-y divide-white/5">
+          <NuxtLink
+            v-for="item in attentionItems"
+            :key="item.key"
+            class="block px-4 py-3 transition hover:bg-white/[0.03]"
+            :to="`/devices/${item.deviceUuid}`"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div class="font-semibold text-white">{{ item.title }}</div>
+              <StatusPill :tone="item.tone">{{ item.label }}</StatusPill>
+            </div>
+            <div class="mt-1 text-sm text-slate-400">{{ item.detail }}</div>
+          </NuxtLink>
+        </div>
+      </section>
+    </div>
+
     <section class="panel overflow-hidden">
       <div class="border-b border-white/10 p-4">
-        <h2 class="text-lg font-semibold text-white">Последние события</h2>
-        <p class="text-sm text-slate-400">Собрано из detail, impacts и sensor-data endpoints</p>
+        <p class="label">История</p>
+        <h2 class="mt-1 text-xl font-semibold text-white">Последние события</h2>
       </div>
 
       <div v-if="!recentEvents.length" class="p-6 text-sm text-slate-400">История событий пока пуста.</div>
@@ -100,7 +160,7 @@
         <NuxtLink
           v-for="event in recentEvents"
           :key="event.key"
-          class="grid gap-2 px-4 py-3 transition hover:bg-white/[0.03] md:grid-cols-[160px_1fr_160px]"
+          class="grid gap-2 px-4 py-3 transition hover:bg-white/[0.03] md:grid-cols-[180px_1fr_180px]"
           :to="`/devices/${event.deviceUuid}`"
         >
           <div class="text-sm text-slate-400">{{ formatDate(event.timestamp) }}</div>
@@ -108,7 +168,7 @@
             <div class="font-semibold text-white">{{ event.title }}</div>
             <div class="text-sm text-slate-400">{{ event.deviceName }}</div>
           </div>
-          <div class="text-sm text-slate-300 md:text-right">{{ event.value }}</div>
+          <div class="text-sm font-semibold text-slate-200 md:text-right">{{ event.value }}</div>
         </NuxtLink>
       </div>
     </section>
@@ -123,18 +183,26 @@ import {
   BatteryWarning,
   Cpu,
   RadioTower,
-  RefreshCw
+  RefreshCw,
+  Search,
+  SlidersHorizontal
 } from 'lucide-vue-next'
 import type { DeviceDetail, DeviceListItem } from '~/types/api'
-import { formatDate, formatNumber, isRecentlySeen, shortId } from '~/utils/format'
 import { getApiRequestErrorMessage } from '~/utils/apiClient'
+import { formatDate, formatNumber, isRecentlySeen, shortId } from '~/utils/format'
+
+type StatusFilter = 'all' | 'online' | 'offline' | 'pending'
 
 const api = useApiClient()
 const devices = ref<DeviceListItem[]>([])
 const details = ref<Record<string, DeviceDetail>>({})
 const loading = ref(false)
 const error = ref('')
+const searchTerm = ref('')
+const statusFilter = ref<StatusFilter>('all')
+const typeFilter = ref('all')
 
+const deviceTypes = computed(() => Array.from(new Set(devices.value.map((device) => device.device_type))).sort())
 const onlineCount = computed(() => devices.value.filter((device) => isRecentlySeen(device.last_seen)).length)
 const lowBatteryCount = computed(
   () => devices.value.filter((device) => Number(device.battery_level ?? 100) < 20).length
@@ -144,6 +212,74 @@ const strongImpactCount = computed(() =>
     return total + detail.recent_impacts.filter((event) => event.severity === 'strong').length
   }, 0)
 )
+
+const filteredDevices = computed(() => {
+  const query = searchTerm.value.toLowerCase()
+  return devices.value.filter((device) => {
+    const matchesSearch =
+      !query ||
+      device.name.toLowerCase().includes(query) ||
+      device.uuid.toLowerCase().includes(query) ||
+      device.device_type.toLowerCase().includes(query)
+    const matchesType = typeFilter.value === 'all' || device.device_type === typeFilter.value
+    const matchesStatus =
+      statusFilter.value === 'all' ||
+      (statusFilter.value === 'online' && isRecentlySeen(device.last_seen)) ||
+      (statusFilter.value === 'offline' && device.is_authorized && !isRecentlySeen(device.last_seen)) ||
+      (statusFilter.value === 'pending' && !device.is_authorized)
+
+    return matchesSearch && matchesType && matchesStatus
+  })
+})
+
+const attentionItems = computed(() => {
+  const items: Array<{ key: string; deviceUuid: string; title: string; detail: string; label: string; tone: 'red' | 'yellow' | 'slate' }> = []
+  for (const device of devices.value) {
+    const detail = details.value[device.uuid]
+    if (!device.is_authorized) {
+      items.push({
+        key: `pending-${device.uuid}`,
+        deviceUuid: device.uuid,
+        title: device.name,
+        detail: 'Устройство ожидает привязки или подтверждения.',
+        label: 'pending',
+        tone: 'yellow'
+      })
+    }
+    if (device.is_authorized && !isRecentlySeen(device.last_seen)) {
+      items.push({
+        key: `offline-${device.uuid}`,
+        deviceUuid: device.uuid,
+        title: device.name,
+        detail: `Последняя связь: ${formatDate(device.last_seen)}`,
+        label: 'offline',
+        tone: 'slate'
+      })
+    }
+    if (Number(device.battery_level ?? 100) < 20) {
+      items.push({
+        key: `battery-${device.uuid}`,
+        deviceUuid: device.uuid,
+        title: device.name,
+        detail: `Батарея: ${formatNumber(device.battery_level, '%')}`,
+        label: 'battery',
+        tone: 'yellow'
+      })
+    }
+    const strongImpact = detail?.recent_impacts.find((event) => event.severity === 'strong')
+    if (strongImpact) {
+      items.push({
+        key: `impact-${device.uuid}-${strongImpact.id}`,
+        deviceUuid: device.uuid,
+        title: device.name,
+        detail: `Сильный удар ${formatDate(strongImpact.timestamp)}`,
+        label: 'impact',
+        tone: 'red'
+      })
+    }
+  }
+  return items.slice(0, 10)
+})
 
 const recentEvents = computed(() => {
   const events: Array<{
@@ -191,7 +327,7 @@ async function load(): Promise<void> {
   try {
     devices.value = await api.request<DeviceListItem[]>('/devices')
     const detailResults = await Promise.allSettled(
-      devices.value.slice(0, 8).map((device) => api.request<DeviceDetail>(`/devices/${device.uuid}`))
+      devices.value.slice(0, 12).map((device) => api.request<DeviceDetail>(`/devices/${device.uuid}`))
     )
 
     const nextDetails: Record<string, DeviceDetail> = {}
@@ -209,6 +345,26 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+function clearFilters(): void {
+  searchTerm.value = ''
+  statusFilter.value = 'all'
+  typeFilter.value = 'all'
+}
+
+function statusTone(device: DeviceListItem): 'green' | 'yellow' | 'slate' {
+  if (!device.is_authorized) {
+    return 'yellow'
+  }
+  return isRecentlySeen(device.last_seen) ? 'green' : 'slate'
+}
+
+function statusLabel(device: DeviceListItem): string {
+  if (!device.is_authorized) {
+    return 'pending'
+  }
+  return isRecentlySeen(device.last_seen) ? 'online' : 'offline'
 }
 
 onMounted(() => {

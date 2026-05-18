@@ -1,15 +1,41 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from uuid import UUID
+
 from httpx import AsyncClient
 from sqlalchemy import func, select, text
 
-from app.models.history import AirSensorData
+from app.models.history import AirSensorData, ImpactEvent
 from tests.helpers import (
     assert_ok_response,
     build_auth_headers,
     compute_crc32_hardware_hash,
     register_dashboard_user,
 )
+
+
+async def _claim_test_device(
+    client: AsyncClient,
+    user_headers: dict[str, str],
+    *,
+    device_type: str,
+    ssid: str,
+    password_length: int,
+    name: str,
+) -> str:
+    hardware_hash = compute_crc32_hardware_hash(ssid, password_length)
+    register_response = await client.post("/api/v1/devices/register", json={"type": device_type, "hash": hardware_hash})
+    assert register_response.status_code == 200, register_response.text
+
+    claim_response = await client.post(
+        "/api/v1/devices/claim",
+        headers=user_headers,
+        json={"ssid": ssid, "password_length": password_length, "device_name": name},
+    )
+    claim_payload = assert_ok_response(claim_response)
+    return claim_payload["data"]["device"]["uuid"]
 
 
 async def test_impact_device_claim_config_and_telemetry_flow(client: AsyncClient) -> None:
@@ -299,6 +325,164 @@ async def test_air_station_auth_and_sensor_history_flow(client: AsyncClient, ses
         "sample_interval_ms": 2500,
         "buzzer_enabled": True,
     }
+
+
+async def test_dashboard_history_filters_metadata_and_legacy_lists(client: AsyncClient, session_factory) -> None:
+    user_data = await register_dashboard_user(client, username_prefix="history_owner")
+    user_headers = build_auth_headers(user_data["access_token"])
+    device_uuid = await _claim_test_device(
+        client,
+        user_headers,
+        device_type="AirQualityStation",
+        ssid="HistoryNet",
+        password_length=14,
+        name="History station",
+    )
+
+    now = datetime.now(timezone.utc)
+    async with session_factory() as session:
+        session.add_all(
+            [
+                ImpactEvent(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=now - timedelta(hours=3),
+                    acceleration=Decimal("1.2000"),
+                    severity="light",
+                    vbat=Decimal("4.010"),
+                    payload={"source": "seed", "index": 1},
+                ),
+                ImpactEvent(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=now - timedelta(hours=1),
+                    acceleration=Decimal("4.5000"),
+                    severity="strong",
+                    vbat=Decimal("3.820"),
+                    payload={"source": "seed", "index": 2},
+                ),
+                ImpactEvent(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=now - timedelta(minutes=10),
+                    acceleration=Decimal("6.0000"),
+                    severity="strong",
+                    vbat=Decimal("3.610"),
+                    payload={"source": "seed", "index": 3},
+                ),
+                AirSensorData(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=now - timedelta(hours=2),
+                    temperature=Decimal("24.10"),
+                    humidity=Decimal("42.60"),
+                    pressure=Decimal("754.30"),
+                    co2_ppm=611,
+                    vbat=Decimal("4.080"),
+                    rssi=-49,
+                    payload={"source": "seed", "index": 1},
+                ),
+                AirSensorData(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=now - timedelta(hours=1),
+                    temperature=Decimal("23.50"),
+                    humidity=Decimal("45.10"),
+                    pressure=Decimal("755.20"),
+                    co2_ppm=850,
+                    vbat=Decimal("3.980"),
+                    rssi=-52,
+                    payload={"source": "seed", "index": 2},
+                ),
+                AirSensorData(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=now - timedelta(minutes=5),
+                    temperature=Decimal("28.20"),
+                    humidity=Decimal("39.90"),
+                    pressure=Decimal("753.80"),
+                    co2_ppm=920,
+                    vbat=Decimal("3.870"),
+                    rssi=-61,
+                    payload={"source": "seed", "index": 3},
+                ),
+            ]
+        )
+        await session.commit()
+
+    impact_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/history/impacts",
+        headers=user_headers,
+        params={
+            "start_at": (now - timedelta(hours=2)).isoformat(),
+            "end_at": now.isoformat(),
+            "severity": "strong",
+            "limit": 1,
+            "offset": 0,
+            "order": "asc",
+        },
+    )
+    impact_payload = assert_ok_response(impact_response)
+    impact_data = impact_payload["data"]
+    assert impact_data["total"] == 2
+    assert impact_data["total_available"] == 3
+    assert impact_data["has_more"] is True
+    assert len(impact_data["items"]) == 1
+    assert impact_data["items"][0]["severity"] == "strong"
+    assert impact_data["items"][0]["acceleration"] == "4.5000"
+    assert impact_data["available_from"] is not None
+    assert impact_data["available_to"] is not None
+
+    second_page_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/history/impacts",
+        headers=user_headers,
+        params={"severity": "strong", "limit": 1, "offset": 1, "order": "asc"},
+    )
+    second_page_data = assert_ok_response(second_page_response)["data"]
+    assert second_page_data["has_more"] is False
+    assert second_page_data["items"][0]["acceleration"] == "6.0000"
+
+    sensor_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/history/sensor-data",
+        headers=user_headers,
+        params={"min_co2_ppm": 700, "max_temperature": 25, "limit": 10},
+    )
+    sensor_data = assert_ok_response(sensor_response)["data"]
+    assert sensor_data["total"] == 1
+    assert sensor_data["total_available"] == 3
+    assert sensor_data["items"][0]["co2_ppm"] == 850
+
+    legacy_impacts_response = await client.get(f"/api/v1/devices/{device_uuid}/impacts", headers=user_headers)
+    assert len(assert_ok_response(legacy_impacts_response)["data"]) == 3
+
+    legacy_sensor_response = await client.get(f"/api/v1/devices/{device_uuid}/sensor-data", headers=user_headers)
+    assert len(assert_ok_response(legacy_sensor_response)["data"]) == 3
+
+
+async def test_dashboard_history_rejects_invalid_range_and_other_user(client: AsyncClient) -> None:
+    owner_data = await register_dashboard_user(client, username_prefix="history_owner_a")
+    owner_headers = build_auth_headers(owner_data["access_token"])
+    other_data = await register_dashboard_user(client, username_prefix="history_owner_b")
+    other_headers = build_auth_headers(other_data["access_token"])
+    device_uuid = await _claim_test_device(
+        client,
+        owner_headers,
+        device_type="ImpactDetector",
+        ssid="PrivateHistoryNet",
+        password_length=9,
+        name="Private detector",
+    )
+
+    now = datetime.now(timezone.utc)
+    invalid_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/history/impacts",
+        headers=owner_headers,
+        params={
+            "start_at": now.isoformat(),
+            "end_at": (now - timedelta(minutes=5)).isoformat(),
+        },
+    )
+    assert invalid_response.status_code == 400, invalid_response.text
+
+    forbidden_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/history/impacts",
+        headers=other_headers,
+    )
+    assert forbidden_response.status_code == 404, forbidden_response.text
 
 
 async def test_devices_with_same_wifi_claim_separately_by_unique_hardware_hash(client: AsyncClient) -> None:

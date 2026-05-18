@@ -4,13 +4,14 @@
       <div>
         <p class="label">Безопасность</p>
         <h1 class="mt-1 text-3xl font-semibold text-white">Сессии пользователя</h1>
+        <p class="mt-2 text-sm text-slate-400">Контроль refresh-сессий и быстрый отзыв лишних устройств.</p>
       </div>
       <div class="flex flex-wrap gap-3">
         <button class="btn-secondary" type="button" :disabled="loading" @click="load">
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           Обновить
         </button>
-        <button class="btn-danger" type="button" :disabled="loading || !currentSessionUuid" @click="revokeOthers">
+        <button class="btn-danger" type="button" :disabled="loading || !currentSessionUuid || sessions.length <= 1" @click="revokeOthers">
           <ShieldX class="h-4 w-4" />
           Завершить остальные
         </button>
@@ -21,10 +22,22 @@
       {{ error }}
     </div>
 
+    <div class="grid gap-4 md:grid-cols-3">
+      <MetricCard title="Активные" :value="sessions.length" hint="refresh-сессии">
+        <template #icon><ShieldCheck class="h-5 w-5" /></template>
+      </MetricCard>
+      <MetricCard title="Текущая" :value="currentSessionShort" hint="этот браузер">
+        <template #icon><MonitorCheck class="h-5 w-5" /></template>
+      </MetricCard>
+      <MetricCard title="Истекает" :value="currentSessionExpires" hint="refresh token">
+        <template #icon><Clock3 class="h-5 w-5" /></template>
+      </MetricCard>
+    </div>
+
     <section class="panel overflow-hidden">
       <div class="border-b border-white/10 p-4">
-        <h2 class="text-lg font-semibold text-white">Активные refresh-сессии</h2>
-        <p class="text-sm text-slate-400">Данные из `/api/v1/auth/sessions`</p>
+        <p class="label">Доступ</p>
+        <h2 class="mt-1 text-xl font-semibold text-white">Активные refresh-сессии</h2>
       </div>
 
       <div v-if="loading && !sessions.length" class="p-6 text-sm text-slate-400">Загрузка сессий...</div>
@@ -33,7 +46,7 @@
         <table class="min-w-full">
           <thead class="table-head">
             <tr>
-              <th class="px-4 py-3">UUID</th>
+              <th class="px-4 py-3">Сессия</th>
               <th class="px-4 py-3">Создана</th>
               <th class="px-4 py-3">Истекает</th>
               <th class="px-4 py-3">Статус</th>
@@ -41,8 +54,16 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="sessionItem in sessions" :key="sessionItem.uuid" class="hover:bg-white/[0.03]">
-              <td class="table-cell font-mono text-xs text-slate-300">{{ sessionItem.uuid }}</td>
+            <tr
+              v-for="sessionItem in sessions"
+              :key="sessionItem.uuid"
+              class="hover:bg-white/[0.03]"
+              :class="{ 'bg-brand/5': sessionItem.is_current }"
+            >
+              <td class="table-cell">
+                <div class="font-mono text-xs text-slate-300">{{ sessionItem.uuid }}</div>
+                <div v-if="sessionItem.is_current" class="mt-1 text-xs text-brand">текущий браузер</div>
+              </td>
               <td class="table-cell text-slate-300">{{ formatDate(sessionItem.created_at) }}</td>
               <td class="table-cell text-slate-300">{{ formatDate(sessionItem.expires_at) }}</td>
               <td class="table-cell">
@@ -65,10 +86,10 @@
 </template>
 
 <script setup lang="ts">
-import { RefreshCw, ShieldX, Trash2 } from 'lucide-vue-next'
+import { Clock3, MonitorCheck, RefreshCw, ShieldCheck, ShieldX, Trash2 } from 'lucide-vue-next'
 import type { UserSessionRead } from '~/types/api'
 import { getApiRequestErrorMessage } from '~/utils/apiClient'
-import { formatDate } from '~/utils/format'
+import { formatDate, shortId } from '~/utils/format'
 
 const api = useApiClient()
 const auth = useAuth()
@@ -77,6 +98,9 @@ const loading = ref(false)
 const error = ref('')
 
 const currentSessionUuid = computed(() => auth.session.value?.sessionUuid ?? '')
+const currentSession = computed(() => sessions.value.find((item) => item.uuid === currentSessionUuid.value))
+const currentSessionShort = computed(() => (currentSessionUuid.value ? shortId(currentSessionUuid.value) : 'нет данных'))
+const currentSessionExpires = computed(() => formatDate(currentSession.value?.expires_at))
 
 async function load(): Promise<void> {
   loading.value = true
@@ -91,6 +115,11 @@ async function load(): Promise<void> {
 }
 
 async function revoke(sessionUuid: string): Promise<void> {
+  const isCurrent = sessionUuid === currentSessionUuid.value
+  if (!confirmAction(isCurrent ? 'Отозвать текущую сессию и выйти?' : 'Отозвать выбранную сессию?')) {
+    return
+  }
+
   loading.value = true
   error.value = ''
   try {
@@ -98,7 +127,7 @@ async function revoke(sessionUuid: string): Promise<void> {
       method: 'DELETE'
     })
 
-    if (sessionUuid === currentSessionUuid.value) {
+    if (isCurrent) {
       auth.clearSession()
       await navigateTo('/login')
       return
@@ -114,6 +143,9 @@ async function revoke(sessionUuid: string): Promise<void> {
 
 async function revokeOthers(): Promise<void> {
   if (!currentSessionUuid.value) {
+    return
+  }
+  if (!confirmAction('Завершить все остальные сессии?')) {
     return
   }
 
@@ -132,6 +164,10 @@ async function revokeOthers(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+function confirmAction(message: string): boolean {
+  return !process.client || window.confirm(message)
 }
 
 onMounted(() => {
