@@ -355,16 +355,16 @@ class DeviceService:
             device_uuid,
         )
         total = await self._filtered_count(session, ImpactEvent, filters)
-        order_by = ImpactEvent.timestamp.asc() if order == "asc" else ImpactEvent.timestamp.desc()
-        rows = (
-            await session.execute(
-                select(ImpactEvent)
-                .where(*filters)
-                .order_by(order_by, ImpactEvent.id.asc() if order == "asc" else ImpactEvent.id.desc())
-                .offset(offset)
-                .limit(limit)
-            )
-        ).scalars().all()
+        rows, downsampled = await self._load_dashboard_history_rows(
+            session,
+            ImpactEvent,
+            ImpactEvent.timestamp,
+            filters,
+            total=total,
+            limit=limit,
+            offset=offset,
+            order=order,
+        )
 
         return ImpactHistoryResponse(
             items=[ImpactEventRead.model_validate(item) for item in rows],
@@ -372,7 +372,7 @@ class DeviceService:
             total_available=total_available,
             limit=limit,
             offset=offset,
-            has_more=offset + len(rows) < total,
+            has_more=False if downsampled else offset + len(rows) < total,
             available_from=available_from,
             available_to=available_to,
         )
@@ -418,16 +418,16 @@ class DeviceService:
             device_uuid,
         )
         total = await self._filtered_count(session, AirSensorData, filters)
-        order_by = AirSensorData.timestamp.asc() if order == "asc" else AirSensorData.timestamp.desc()
-        rows = (
-            await session.execute(
-                select(AirSensorData)
-                .where(*filters)
-                .order_by(order_by, AirSensorData.id.asc() if order == "asc" else AirSensorData.id.desc())
-                .offset(offset)
-                .limit(limit)
-            )
-        ).scalars().all()
+        rows, downsampled = await self._load_dashboard_history_rows(
+            session,
+            AirSensorData,
+            AirSensorData.timestamp,
+            filters,
+            total=total,
+            limit=limit,
+            offset=offset,
+            order=order,
+        )
 
         return SensorHistoryResponse(
             items=[SensorDataRead.model_validate(item) for item in rows],
@@ -435,7 +435,7 @@ class DeviceService:
             total_available=total_available,
             limit=limit,
             offset=offset,
-            has_more=offset + len(rows) < total,
+            has_more=False if downsampled else offset + len(rows) < total,
             available_from=available_from,
             available_to=available_to,
         )
@@ -630,6 +630,70 @@ class DeviceService:
             )
         ).one()
         return int(row[0] or 0), row[1], row[2]
+
+    async def _load_dashboard_history_rows(
+        self,
+        session: AsyncSession,
+        model: Any,
+        timestamp_column: Any,
+        filters: list[Any],
+        *,
+        total: int,
+        limit: int,
+        offset: int,
+        order: str,
+    ) -> tuple[list[Any], bool]:
+        order_by = timestamp_column.asc() if order == "asc" else timestamp_column.desc()
+        id_order_by = model.id.asc() if order == "asc" else model.id.desc()
+        if not self._should_downsample_dashboard_history(total, limit, offset):
+            rows = (
+                await session.execute(
+                    select(model)
+                    .where(*filters)
+                    .order_by(order_by, id_order_by)
+                    .offset(offset)
+                    .limit(limit)
+                )
+            ).scalars().all()
+            return list(rows), False
+
+        ranked = (
+            select(
+                model.id.label("sample_id"),
+                func.row_number().over(order_by=(timestamp_column.asc(), model.id.asc())).label("sample_row"),
+            )
+            .where(*filters)
+            .subquery()
+        )
+        bucketed = (
+            select(
+                ranked.c.sample_id,
+                ranked.c.sample_row,
+                func.floor(((ranked.c.sample_row - 1) * limit) / float(total)).label("sample_bucket"),
+            )
+            .subquery()
+        )
+        representative_rows = (
+            select(func.max(bucketed.c.sample_row).label("sample_row"))
+            .group_by(bucketed.c.sample_bucket)
+            .subquery()
+        )
+        sample_ids = (
+            select(bucketed.c.sample_id)
+            .join(representative_rows, bucketed.c.sample_row == representative_rows.c.sample_row)
+            .subquery()
+        )
+        rows = (
+            await session.execute(
+                select(model)
+                .where(model.id.in_(select(sample_ids.c.sample_id)))
+                .order_by(order_by, id_order_by)
+            )
+        ).scalars().all()
+        return list(rows), True
+
+    def _should_downsample_dashboard_history(self, total: int, limit: int, offset: int) -> bool:
+        return offset == 0 and limit >= 1000 and total > limit
 
 
 device_service = DeviceService()

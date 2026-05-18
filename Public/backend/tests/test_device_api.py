@@ -453,6 +453,92 @@ async def test_dashboard_history_filters_metadata_and_legacy_lists(client: Async
     assert len(assert_ok_response(legacy_sensor_response)["data"]) == 3
 
 
+async def test_dashboard_history_downsamples_limit_1000_across_full_range(
+    client: AsyncClient,
+    session_factory,
+) -> None:
+    user_data = await register_dashboard_user(client, username_prefix="history_downsample_owner")
+    user_headers = build_auth_headers(user_data["access_token"])
+    device_uuid = await _claim_test_device(
+        client,
+        user_headers,
+        device_type="AirQualityStation",
+        ssid="DownsampleNet",
+        password_length=16,
+        name="Downsample station",
+    )
+
+    total_rows = 1005
+    start_at = datetime.now(timezone.utc) - timedelta(days=7)
+    async with session_factory() as session:
+        session.add_all(
+            [
+                AirSensorData(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=start_at + timedelta(minutes=10 * index),
+                    temperature=Decimal("20.00") + (Decimal(index % 100) / Decimal("10")),
+                    humidity=Decimal("40.00"),
+                    pressure=Decimal("755.00"),
+                    co2_ppm=400 + index,
+                    vbat=Decimal("3.900"),
+                    rssi=-55,
+                    payload={"source": "downsample", "index": index},
+                )
+                for index in range(total_rows)
+            ]
+            + [
+                ImpactEvent(
+                    device_uuid=UUID(device_uuid),
+                    timestamp=start_at + timedelta(minutes=10 * index),
+                    acceleration=Decimal("1.0000") + (Decimal(index % 100) / Decimal("10")),
+                    severity="strong" if index % 7 == 0 else "light",
+                    vbat=Decimal("3.800"),
+                    payload={"source": "downsample", "index": index},
+                )
+                for index in range(total_rows)
+            ]
+        )
+        await session.commit()
+
+    end_at = start_at + timedelta(minutes=10 * (total_rows - 1), seconds=1)
+    sensor_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/history/sensor-data",
+        headers=user_headers,
+        params={
+            "start_at": start_at.isoformat(),
+            "end_at": end_at.isoformat(),
+            "limit": 1000,
+            "order": "asc",
+        },
+    )
+    sensor_data = assert_ok_response(sensor_response)["data"]
+    assert sensor_data["total"] == total_rows
+    assert sensor_data["total_available"] == total_rows
+    assert len(sensor_data["items"]) == 1000
+    assert sensor_data["has_more"] is False
+    assert sensor_data["items"][0]["timestamp"] < sensor_data["items"][-1]["timestamp"]
+    assert sensor_data["items"][0]["timestamp"] <= (start_at + timedelta(minutes=20)).isoformat()
+    assert sensor_data["items"][-1]["co2_ppm"] == 400 + total_rows - 1
+
+    impact_response = await client.get(
+        f"/api/v1/devices/{device_uuid}/history/impacts",
+        headers=user_headers,
+        params={
+            "start_at": start_at.isoformat(),
+            "end_at": end_at.isoformat(),
+            "limit": 1000,
+            "order": "asc",
+        },
+    )
+    impact_data = assert_ok_response(impact_response)["data"]
+    assert impact_data["total"] == total_rows
+    assert impact_data["total_available"] == total_rows
+    assert len(impact_data["items"]) == 1000
+    assert impact_data["has_more"] is False
+    assert impact_data["items"][0]["timestamp"] < impact_data["items"][-1]["timestamp"]
+    assert impact_data["items"][-1]["payload"]["index"] == total_rows - 1
+
+
 async def test_dashboard_history_rejects_invalid_range_and_other_user(client: AsyncClient) -> None:
     owner_data = await register_dashboard_user(client, username_prefix="history_owner_a")
     owner_headers = build_auth_headers(owner_data["access_token"])
