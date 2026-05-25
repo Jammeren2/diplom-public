@@ -1,0 +1,14 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      NUXT_PUBLIC_BACKEND_BASE: ${NUXT_PUBLIC_BACKEND_BASE:-https://diplom.example.com}
+      NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-https://diplom.example.com/api/v1}
+    expose:
+      - "3000"
