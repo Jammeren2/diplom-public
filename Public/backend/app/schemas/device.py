@@ -130,6 +130,28 @@ class DeviceConfigUpdateRequest(BaseModel):
     battery_empty_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 0 percent")
     battery_full_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 100 percent")
 
+    # MotionCamera (ESP32-CAM + HY-SRF05)
+    distance_sensitivity_cm: float | None = Field(
+        None,
+        gt=0,
+        le=450,
+        description="Distance deviation (cm) from the rolling baseline that triggers a photo",
+    )
+    measure_interval_ms: int | None = Field(None, ge=50, le=600000, description="Ultrasonic measurement interval")
+    jpeg_quality: int | None = Field(None, ge=4, le=63, description="OV2640 JPEG quality (lower is better quality)")
+    led_flash_enabled: bool | None = Field(None, description="Enable the on-board flash LED while capturing")
+
+    # IRController (Electra air conditioner)
+    default_temp: int | None = Field(None, ge=16, le=30, description="Default target temperature in Celsius")
+    poll_interval_ms: int | None = Field(None, ge=500, le=600000, description="IR command poll interval")
+
+    # WaterLeakSensor (BME/BMP280 + HW-038)
+    temp_min: float | None = Field(None, description="Lower critical temperature threshold in Celsius")
+    temp_max: float | None = Field(None, description="Upper critical temperature threshold in Celsius")
+    pressure_min: float | None = Field(None, description="Lower critical pressure threshold")
+    pressure_max: float | None = Field(None, description="Upper critical pressure threshold")
+    leak_adc_threshold: int | None = Field(None, ge=0, le=1024, description="HW-038 ADC threshold above which water is detected")
+
     @model_validator(mode="after")
     def validate_payload(self) -> "DeviceConfigUpdateRequest":
         if not self.model_dump(exclude_none=True):

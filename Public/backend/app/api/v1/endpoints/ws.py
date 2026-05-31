@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import logging
+from uuid import UUID
+
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app.core.exceptions import ApiException
+from app.core.security import decode_access_token
+from app.database import AsyncSessionFactory, utcnow
+from app.models.device import Device
+from app.services.ws_manager import device_ws_manager
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+async def _authenticate_ws_device(device_uuid: UUID, token: str) -> Device | None:
+    """Validate a device access token for a websocket handshake.
+
+    Returns the loaded Device on success, or None if the token is invalid,
+    the scope is wrong, the subject does not match the path, or the device is
+    not authorized.
+    """
+    try:
+        claims = decode_access_token(token)
+    except ApiException:
+        return None
+
+    if claims.get("scope") != "device" or claims.get("sub") != str(device_uuid):
+        return None
+
+    async with AsyncSessionFactory() as session:
+        stmt = (
+            select(Device)
+            .options(selectinload(Device.device_type))
+            .where(Device.uuid == device_uuid)
+        )
+        device = (await session.execute(stmt)).scalar_one_or_none()
+        if device is None or not device.is_authorized:
+            return None
+        return device
+
+
+@router.websocket("/ws/devices/{device_uuid}")
+async def device_websocket(
+    websocket: WebSocket,
+    device_uuid: UUID,
+    token: str = Query(..., description="Device access token (same JWT used for HTTP)"),
+) -> None:
+    device = await _authenticate_ws_device(device_uuid, token)
+    if device is None:
+        await websocket.close(code=4401)
+        return
+
+    await device_ws_manager.connect(device_uuid, websocket)
+    await websocket.send_json({"type": "connected", "device_uuid": str(device_uuid), "at": utcnow().isoformat()})
+    try:
+        while True:
+            # The server only pushes to cameras; inbound frames are heartbeats/acks we drain.
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:  # noqa: BLE001 - log and tear down on any socket failure
+        logger.warning("Device %s websocket error: %s", device_uuid, exc)
+    finally:
+        await device_ws_manager.disconnect(device_uuid, websocket)

@@ -98,9 +98,94 @@ class AirSensorDataRequest(DeviceEnvelope):
     data: AirSensorDataPayload
 
 
+class MotionDistanceData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    distance_cm: float | None = Field(None, ge=0, description="Measured distance in centimeters")
+    baseline_cm: float | None = Field(None, ge=0, description="Rolling baseline distance the deviation is measured against")
+    deviation_cm: float | None = Field(None, ge=0, description="Absolute deviation from the baseline")
+    rssi: int | None = Field(None, description="Wi-Fi RSSI in dBm")
+
+
+class MotionDistanceRequest(DeviceEnvelope):
+    data: MotionDistanceData
+
+
+class LeakEventData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    event_type: str = Field(
+        ...,
+        pattern="^(temp_high|temp_low|leak|pressure_high|pressure_low)$",
+        description="Type of alarm raised by the sensor",
+    )
+    temperature: float | None = Field(None, description="Temperature in Celsius at alarm time")
+    humidity: float | None = Field(None, description="Relative humidity percent (BME280 only)")
+    pressure: float | None = Field(None, description="Pressure reading at alarm time")
+    adc_value: int | None = Field(None, ge=0, description="HW-038 raw ADC value at alarm time")
+    rssi: int | None = Field(None, description="Wi-Fi RSSI in dBm")
+
+
+class LeakEventRequest(DeviceEnvelope):
+    data: LeakEventData
+
+
+class LeakStatusData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    temperature: float | None = Field(None, description="Latest temperature in Celsius")
+    humidity: float | None = Field(None, description="Latest relative humidity percent")
+    pressure: float | None = Field(None, description="Latest pressure reading")
+    adc_value: int | None = Field(None, ge=0, description="Latest HW-038 ADC value")
+    sensor_kind: str | None = Field(None, description="Detected environmental sensor (bme280/bmp280/none)")
+    rssi: int | None = Field(None, description="Wi-Fi RSSI in dBm")
+    uptime_ms: int | None = Field(None, ge=0, description="Device uptime in milliseconds")
+
+
+class LeakStatusRequest(DeviceEnvelope):
+    data: LeakStatusData
+
+
 class TelemetryAccepted(BaseModel):
     device_uuid: UUID
     recorded_at: datetime
+
+
+class PhotoAccepted(BaseModel):
+    device_uuid: UUID
+    photo_id: int
+    recorded_at: datetime
+    stored_on_sd: bool
+
+
+class MotionPhotoRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    device_uuid: UUID
+    timestamp: datetime
+    trigger: str
+    distance_cm: Decimal | None
+    baseline_cm: Decimal | None
+    image_filename: str | None
+    image_mime_type: str | None
+    image_size_bytes: int | None
+    stored_on_sd: bool
+    payload: dict[str, Any]
+
+
+class LeakEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    device_uuid: UUID
+    timestamp: datetime
+    event_type: str
+    temperature: Decimal | None
+    humidity: Decimal | None
+    pressure: Decimal | None
+    adc_value: int | None
+    payload: dict[str, Any]
 
 
 class ImpactEventRead(BaseModel):

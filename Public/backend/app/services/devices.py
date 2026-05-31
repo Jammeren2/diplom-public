@@ -35,6 +35,9 @@ from app.schemas.telemetry import ImpactEventRead, ImpactHistoryResponse, Sensor
 
 IMPACT_DEVICE_TYPE = "ImpactDetector"
 AIR_DEVICE_TYPE = "AirQualityStation"
+MOTION_DEVICE_TYPE = "MotionCamera"
+IR_DEVICE_TYPE = "IRController"
+LEAK_DEVICE_TYPE = "WaterLeakSensor"
 
 IMPACT_CONFIG_KEYS = {"imu_freq", "light_threshold_g", "strong_threshold_g", "buzzer_enabled"}
 AIR_CONFIG_KEYS = {
@@ -46,6 +49,33 @@ AIR_CONFIG_KEYS = {
     "battery_empty_voltage",
     "battery_full_voltage",
     "buzzer_enabled",
+}
+MOTION_CONFIG_KEYS = {
+    "distance_sensitivity_cm",
+    "measure_interval_ms",
+    "jpeg_quality",
+    "led_flash_enabled",
+}
+IR_CONFIG_KEYS = {
+    "default_temp",
+    "poll_interval_ms",
+}
+LEAK_CONFIG_KEYS = {
+    "temp_min",
+    "temp_max",
+    "pressure_min",
+    "pressure_max",
+    "leak_adc_threshold",
+    "sample_interval_ms",
+    "buzzer_enabled",
+}
+
+CONFIG_KEYS_BY_TYPE = {
+    IMPACT_DEVICE_TYPE: IMPACT_CONFIG_KEYS,
+    AIR_DEVICE_TYPE: AIR_CONFIG_KEYS,
+    MOTION_DEVICE_TYPE: MOTION_CONFIG_KEYS,
+    IR_DEVICE_TYPE: IR_CONFIG_KEYS,
+    LEAK_DEVICE_TYPE: LEAK_CONFIG_KEYS,
 }
 
 
@@ -269,7 +299,7 @@ class DeviceService:
         device, _ = await self._get_user_device(session, user, device_uuid)
         new_values = payload.model_dump(exclude_none=True)
 
-        allowed_keys = IMPACT_CONFIG_KEYS if device.device_type.name == IMPACT_DEVICE_TYPE else AIR_CONFIG_KEYS
+        allowed_keys = CONFIG_KEYS_BY_TYPE.get(device.device_type.name, AIR_CONFIG_KEYS)
         unsupported = [key for key in new_values if key not in allowed_keys]
         if unsupported:
             raise ApiException(
@@ -482,6 +512,31 @@ class DeviceService:
                 "imu_freq": 100,
                 "light_threshold_g": 1.25,
                 "strong_threshold_g": 3.0,
+                "buzzer_enabled": True,
+            }
+
+        if device_type_name == MOTION_DEVICE_TYPE:
+            return {
+                "distance_sensitivity_cm": 15.0,
+                "measure_interval_ms": 500,
+                "jpeg_quality": 10,
+                "led_flash_enabled": True,
+            }
+
+        if device_type_name == IR_DEVICE_TYPE:
+            return {
+                "default_temp": 18,
+                "poll_interval_ms": 3000,
+            }
+
+        if device_type_name == LEAK_DEVICE_TYPE:
+            return {
+                "temp_min": 18.0,
+                "temp_max": 30.0,
+                "pressure_min": 700.0,
+                "pressure_max": 800.0,
+                "leak_adc_threshold": 100,
+                "sample_interval_ms": 5000,
                 "buzzer_enabled": True,
             }
 
