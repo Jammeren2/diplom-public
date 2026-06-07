@@ -1,4 +1,4 @@
-const backendBase = 'https://diplom.example.com/'
+const backendBase = 'https://diplom.example.com'
 const apiBase = 'https://diplom.example.com/api/v1'
 
 export default defineNuxtConfig({
