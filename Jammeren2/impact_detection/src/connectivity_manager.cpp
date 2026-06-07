@@ -4,6 +4,7 @@ namespace {
 
 constexpr char kConfigPortalSsid[] = "ImpactDetector";
 constexpr uint32_t kWifiReconnectTimeoutMs = 15000;
+constexpr uint32_t kDefaultCredentialsTimeoutMs = 8000;  // быстро сдаёмся если "diplom" недоступен
 constexpr uint16_t kHttpTimeoutMs = 10000;
 constexpr uint32_t kLocalServerDurationMs = 30000;  // 30 сек локального веб-сервера
 constexpr char kDefaultWifiSsid[] = "diplom";
@@ -170,9 +171,8 @@ void ConnectivityManager::handleWifi() {
       WiFi.persistent(true);
       m_usingDefaultCredentials = false;
       onWifiConnected();
-    } else if (millis() - m_wifiAttemptStartedAtMs >= kWifiReconnectTimeoutMs) {
+    } else if (millis() - m_wifiAttemptStartedAtMs >= kDefaultCredentialsTimeoutMs) {
       // "diplom" недоступен — пробуем сохранённые credentials
-      Serial.println(F("Default Wi-Fi timed out, trying saved credentials"));
       WiFi.persistent(true);
       WiFi.disconnect(false);
       m_usingDefaultCredentials = false;
@@ -181,9 +181,10 @@ void ConnectivityManager::handleWifi() {
         WiFi.hostname(String("impact-") + String(ESP.getChipId(), HEX));
         WiFi.begin(m_savedSsid, m_savedPsk);
         m_wifiAttemptStartedAtMs = millis();
-        Serial.printf("Trying saved Wi-Fi: %s\n", m_savedSsid);
+        Serial.printf("Default Wi-Fi not found, trying saved: %s\n", m_savedSsid);
       } else {
         m_wifiAttemptStartedAtMs = 0;  // нет сохранённых — откроем портал
+        Serial.println(F("Default Wi-Fi not found, no saved credentials"));
       }
     }
     return;

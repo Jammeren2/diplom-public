@@ -8,6 +8,7 @@ namespace {
 constexpr uint32_t kSetupWindowMs = 180000;
 constexpr uint32_t kStationConnectTimeoutMs = 30000;
 constexpr uint32_t kStationReconnectIntervalMs = 15000;
+constexpr uint32_t kDefaultCredentialsTimeoutMs = 8000;  // быстро сдаёмся если "diplom" недоступен
 constexpr char kDefaultWifiSsid[] = "diplom";
 constexpr char kDefaultWifiPassword[] = "CHANGE_ME";
 
@@ -221,13 +222,14 @@ void ConnectivityManager::handleDefaultCredentialsFallback(uint32_t nowMs) {
     return;
   }
 
-  if (nowMs - m_lastConnectAttemptAtMs >= kStationConnectTimeoutMs) {
+  if (nowMs - m_lastConnectAttemptAtMs >= kDefaultCredentialsTimeoutMs) {
     // "diplom" недоступен — переключаемся на сохранённые credentials
-    Serial.println(F("Default Wi-Fi timed out, trying saved credentials"));
+    Serial.print(F("Default Wi-Fi not found, falling back to: "));
+    Serial.println(m_backupSsid.length() > 0 ? m_backupSsid : F("(none)"));
     m_usingDefaultCredentials = false;
     m_config->wifiSsid = m_backupSsid;
     m_config->wifiPassword = m_backupPassword;
-    m_lastConnectAttemptAtMs = 0;  // сбросить, чтобы loop запустил startStationConnection
+    m_lastConnectAttemptAtMs = 0;  // сбросить, чтобы loop сразу вызвал startStationConnection
   }
 }
 
