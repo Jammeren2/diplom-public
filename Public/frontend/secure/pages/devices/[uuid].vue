@@ -138,15 +138,15 @@
             <dl class="grid gap-3 md:grid-cols-3 text-sm">
               <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
                 <dt class="text-slate-400">Расстояние</dt>
-                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.distance_cm, ' см') }}</dd>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.data?.distance_cm, ' см') }}</dd>
               </div>
               <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
                 <dt class="text-slate-400">Базовая линия</dt>
-                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.baseline_cm, ' см') }}</dd>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.data?.baseline_cm, ' см') }}</dd>
               </div>
               <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
                 <dt class="text-slate-400">RSSI</dt>
-                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.rssi, ' dBm') }}</dd>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.data?.rssi, ' dBm') }}</dd>
               </div>
             </dl>
           </section>
@@ -178,19 +178,19 @@
             <dl class="grid gap-3 md:grid-cols-4 text-sm">
               <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
                 <dt class="text-slate-400">Температура</dt>
-                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.temperature, ' °C') }}</dd>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.data?.temperature, ' °C') }}</dd>
               </div>
               <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
                 <dt class="text-slate-400">Влажность</dt>
-                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.humidity, '%') }}</dd>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.data?.humidity, '%') }}</dd>
               </div>
               <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
                 <dt class="text-slate-400">Давление</dt>
-                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.pressure, '') }}</dd>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.data?.pressure, '') }}</dd>
               </div>
               <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
                 <dt class="text-slate-400">ADC (HW-038)</dt>
-                <dd class="mt-1 text-lg font-semibold text-white">{{ detail.last_status_payload?.adc_value ?? 'нет данных' }}</dd>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ detail.last_status_payload?.data?.adc_value ?? 'нет данных' }}</dd>
               </div>
             </dl>
           </section>
@@ -848,7 +848,7 @@ const metricDataHint = computed(() => {
 })
 
 const leakLastTemp = computed(() => {
-  const val = detail.value?.last_status_payload?.temperature
+  const val = detail.value?.last_status_payload?.data?.temperature
   return formatNumber(val as string | number | null | undefined, ' °C')
 })
 const leakLastTempLabel = computed(() => 'Температура')
