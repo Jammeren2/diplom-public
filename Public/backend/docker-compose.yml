@@ -17,3 +17,5 @@ services:
     env_file: ".env"
     ports:
       - "${BACKEND_PORT:-3242}:8000"
+    volumes:
+      - /data/diplom/photos:/app/storage/photos
