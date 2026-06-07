@@ -7,9 +7,9 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.config import settings
 from app.core.exceptions import ApiException
@@ -29,6 +29,8 @@ from app.schemas.device import (
     DeviceRegistrationPending,
     DeviceRegistrationSuccess,
     DeviceRegisterRequest,
+    DeviceShareRequest,
+    DeviceShareResponse,
     DeviceTokenResponse,
 )
 from app.schemas.telemetry import (
@@ -253,22 +255,35 @@ class DeviceService:
         await session.refresh(device, ["device_type"])
 
         return DeviceClaimResponse(
-            device=self.serialize_device(device, access_level="owner"),
+            device=self.serialize_device(device, access_level="owner", owner_username=user.username),
         )
 
     async def list_user_devices(self, session: AsyncSession, user: User) -> list[DeviceListItem]:
+        owner_access = aliased(UserDeviceAccess)
+        owner_user = aliased(User)
         stmt = (
-            select(Device, UserDeviceAccess.access_level)
+            select(Device, UserDeviceAccess.access_level, owner_user.username)
             .join(UserDeviceAccess, UserDeviceAccess.device_uuid == Device.uuid)
+            .outerjoin(
+                owner_access,
+                and_(
+                    owner_access.device_uuid == Device.uuid,
+                    owner_access.access_level == "owner",
+                ),
+            )
+            .outerjoin(owner_user, owner_user.uuid == owner_access.user_uuid)
             .options(selectinload(Device.device_type))
             .where(UserDeviceAccess.user_uuid == user.uuid)
             .order_by(Device.last_seen.desc().nullslast(), Device.created_at.desc())
         )
         rows = (await session.execute(stmt)).all()
-        return [self.serialize_device(device, access_level) for device, access_level in rows]
+        return [
+            self.serialize_device(device, access_level, owner_username=owner_username)
+            for device, access_level, owner_username in rows
+        ]
 
     async def get_device_detail(self, session: AsyncSession, user: User, device_uuid: UUID) -> DeviceDetail:
-        device, access_level = await self._get_user_device(session, user, device_uuid)
+        device, access_level, owner_username = await self._get_user_device_with_owner(session, user, device_uuid)
 
         impact_stmt = (
             select(ImpactEvent)
@@ -300,7 +315,7 @@ class DeviceService:
         photos = (await session.execute(photo_stmt)).scalars().all()
         leak_events = (await session.execute(leak_stmt)).scalars().all()
 
-        serialized = self.serialize_device(device, access_level).model_dump()
+        serialized = self.serialize_device(device, access_level, owner_username=owner_username).model_dump()
         return DeviceDetail(
             **serialized,
             registration_payload=device.registration_payload,
@@ -321,7 +336,7 @@ class DeviceService:
         device_uuid: UUID,
         payload: DeviceConfigUpdateRequest,
     ) -> DeviceConfigResponse:
-        device, _ = await self._get_user_device(session, user, device_uuid)
+        device = await self._get_owned_device(session, user, device_uuid)
         new_values = payload.model_dump(exclude_none=True)
 
         allowed_keys = CONFIG_KEYS_BY_TYPE.get(device.device_type.name, AIR_CONFIG_KEYS)
@@ -337,6 +352,53 @@ class DeviceService:
         await session.commit()
 
         return self.serialize_config(device)
+
+    async def share_device(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+        payload: DeviceShareRequest,
+    ) -> DeviceShareResponse:
+        device = await self._get_owned_device(session, user, device_uuid)
+        username = payload.username.strip()
+
+        target_user = (
+            await session.execute(select(User).where(User.username == username))
+        ).scalar_one_or_none()
+        if target_user is None:
+            raise ApiException(status_code=404, message="User with this login was not found")
+        if target_user.uuid == user.uuid:
+            raise ApiException(status_code=400, message="Device owner already has access")
+
+        existing_access = (
+            await session.execute(
+                select(UserDeviceAccess).where(
+                    UserDeviceAccess.user_uuid == target_user.uuid,
+                    UserDeviceAccess.device_uuid == device.uuid,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_access is None:
+            session.add(
+                UserDeviceAccess(
+                    user_uuid=target_user.uuid,
+                    device_uuid=device.uuid,
+                    access_level="viewer",
+                )
+            )
+        elif existing_access.access_level == "owner":
+            raise ApiException(status_code=409, message="Target user is already the device owner")
+        else:
+            existing_access.access_level = "viewer"
+
+        await session.commit()
+        return DeviceShareResponse(device_uuid=device.uuid, username=target_user.username)
+
+    async def delete_owned_device(self, session: AsyncSession, user: User, device_uuid: UUID) -> None:
+        device = await self._get_owned_device(session, user, device_uuid)
+        await session.delete(device)
+        await session.commit()
 
     async def list_impact_history(
         self,
@@ -591,13 +653,14 @@ class DeviceService:
             available_to=available_to,
         )
 
-    def serialize_device(self, device: Device, access_level: str) -> DeviceListItem:
+    def serialize_device(self, device: Device, access_level: str, owner_username: str | None) -> DeviceListItem:
         return DeviceListItem(
             uuid=device.uuid,
             name=device.name,
             device_type=device.device_type.name,
             hardware_hash=device.hardware_hash,
             access_level=access_level,
+            owner_username=owner_username,
             is_authorized=device.is_authorized,
             battery_level=device.battery_level,
             last_seen=device.last_seen,
@@ -752,6 +815,62 @@ class DeviceService:
             return
         if parts[1] != device_type_name:
             raise ApiException(status_code=409, message="Hardware hash belongs to another device type")
+
+    async def _get_owned_device(self, session: AsyncSession, user: User, device_uuid: UUID) -> Device:
+        stmt = (
+            select(Device)
+            .join(UserDeviceAccess, UserDeviceAccess.device_uuid == Device.uuid)
+            .options(selectinload(Device.device_type))
+            .where(
+                Device.uuid == device_uuid,
+                UserDeviceAccess.user_uuid == user.uuid,
+                UserDeviceAccess.access_level == "owner",
+            )
+        )
+        device = (await session.execute(stmt)).scalar_one_or_none()
+        if device is not None:
+            return device
+
+        access_level = await session.scalar(
+            select(UserDeviceAccess.access_level).where(
+                UserDeviceAccess.device_uuid == device_uuid,
+                UserDeviceAccess.user_uuid == user.uuid,
+            )
+        )
+        if access_level is not None:
+            raise ApiException(status_code=403, message="Only device owner can perform this operation")
+        raise ApiException(status_code=404, message="Device not found or access denied")
+
+    async def _get_user_device_with_owner(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+    ) -> tuple[Device, str, str | None]:
+        current_access = aliased(UserDeviceAccess)
+        owner_access = aliased(UserDeviceAccess)
+        owner_user = aliased(User)
+        stmt = (
+            select(Device, current_access.access_level, owner_user.username)
+            .join(current_access, current_access.device_uuid == Device.uuid)
+            .outerjoin(
+                owner_access,
+                and_(
+                    owner_access.device_uuid == Device.uuid,
+                    owner_access.access_level == "owner",
+                ),
+            )
+            .outerjoin(owner_user, owner_user.uuid == owner_access.user_uuid)
+            .options(selectinload(Device.device_type))
+            .where(
+                Device.uuid == device_uuid,
+                current_access.user_uuid == user.uuid,
+            )
+        )
+        row = (await session.execute(stmt)).one_or_none()
+        if row is None:
+            raise ApiException(status_code=404, message="Device not found or access denied")
+        return row[0], row[1], row[2]
 
     async def _get_user_device(self, session: AsyncSession, user: User, device_uuid: UUID) -> tuple[Device, str]:
         stmt = (

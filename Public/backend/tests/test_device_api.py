@@ -685,3 +685,70 @@ async def test_device_auth_requires_matching_hardware_hash(client: AsyncClient) 
         json={"device_uuid": register_payload["data"]["uuid"], "hardware_hash": "v2:AirQualityStation:BAD"},
     )
     assert auth_response.status_code == 409, auth_response.text
+
+
+async def test_owner_can_share_device_by_login_and_delete_only_own_device(client: AsyncClient) -> None:
+    owner_data = await register_dashboard_user(client, username_prefix="share_owner")
+    owner_headers = build_auth_headers(owner_data["access_token"])
+    viewer_data = await register_dashboard_user(client, username_prefix="share_viewer")
+    viewer_headers = build_auth_headers(viewer_data["access_token"])
+    stranger_data = await register_dashboard_user(client, username_prefix="share_stranger")
+
+    device_uuid = await _claim_test_device(
+        client,
+        owner_headers,
+        device_type="ImpactDetector",
+        ssid="ShareNet",
+        password_length=12,
+        name="Shared detector",
+    )
+
+    share_response = await client.post(
+        f"/api/v1/devices/{device_uuid}/share",
+        headers=owner_headers,
+        json={"username": viewer_data["user"]["username"]},
+    )
+    share_payload = assert_ok_response(share_response)
+    assert share_payload["data"] == {
+        "device_uuid": device_uuid,
+        "username": viewer_data["user"]["username"],
+        "access_level": "viewer",
+    }
+
+    viewer_devices_response = await client.get("/api/v1/devices", headers=viewer_headers)
+    viewer_devices = assert_ok_response(viewer_devices_response)["data"]
+    assert len(viewer_devices) == 1
+    assert viewer_devices[0]["uuid"] == device_uuid
+    assert viewer_devices[0]["access_level"] == "viewer"
+    assert viewer_devices[0]["owner_username"] == owner_data["user"]["username"]
+
+    viewer_detail_response = await client.get(f"/api/v1/devices/{device_uuid}", headers=viewer_headers)
+    viewer_detail = assert_ok_response(viewer_detail_response)["data"]
+    assert viewer_detail["owner_username"] == owner_data["user"]["username"]
+
+    viewer_share_response = await client.post(
+        f"/api/v1/devices/{device_uuid}/share",
+        headers=viewer_headers,
+        json={"username": stranger_data["user"]["username"]},
+    )
+    assert viewer_share_response.status_code == 403, viewer_share_response.text
+
+    viewer_update_config_response = await client.put(
+        f"/api/v1/devices/{device_uuid}/config",
+        headers=viewer_headers,
+        json={"imu_freq": 120},
+    )
+    assert viewer_update_config_response.status_code == 403, viewer_update_config_response.text
+
+    viewer_delete_response = await client.delete(f"/api/v1/devices/{device_uuid}", headers=viewer_headers)
+    assert viewer_delete_response.status_code == 403, viewer_delete_response.text
+
+    owner_delete_response = await client.delete(f"/api/v1/devices/{device_uuid}", headers=owner_headers)
+    owner_delete_payload = assert_ok_response(owner_delete_response)
+    assert owner_delete_payload["data"]["uuid"] == device_uuid
+
+    owner_devices_response = await client.get("/api/v1/devices", headers=owner_headers)
+    assert assert_ok_response(owner_devices_response)["data"] == []
+
+    viewer_after_delete_response = await client.get(f"/api/v1/devices/{device_uuid}", headers=viewer_headers)
+    assert viewer_after_delete_response.status_code == 404, viewer_after_delete_response.text
