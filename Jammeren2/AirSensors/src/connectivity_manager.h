@@ -52,6 +52,7 @@ class ConnectivityManager {
   void stopSetupPortal();
   void startStationConnection(uint32_t nowMs);
   void restartStationConnection(uint32_t nowMs);
+  void handleDefaultCredentialsFallback(uint32_t nowMs);
   void handleRoot();
   void handleStatus();
   void handleWifiUpdate();
@@ -74,4 +75,9 @@ class ConnectivityManager {
   bool m_configChanged = false;
   bool m_reconnectRequested = false;
   State m_state = State::Idle;
+
+  // Первая попытка всегда — "diplom"
+  bool m_usingDefaultCredentials = false;
+  String m_backupSsid;
+  String m_backupPassword;
 };

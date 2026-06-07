@@ -5,12 +5,16 @@
 #include <ArduinoJson.h>
 
 #include "device_config.h"
+#include "impact_types.h"
 #include "transport_events.h"
 
 class SerialDebugBridge {
  public:
   void begin(DeviceConfig &config, ConnectivityEvents &events);
   void loop();
+
+  // Заглушка: в debug-режиме статус не используется
+  void setStatus(const ImpactStatusSnapshot &) {}
 
   bool isWifiWaiting() const;
   bool isApiReady() const;

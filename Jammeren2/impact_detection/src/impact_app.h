@@ -28,6 +28,7 @@ class ImpactApp : public ConnectivityEvents {
   void fatalErrorLoop(const __FlashStringHelper *message);
   void pollImu();
   void handleProtocol();
+  void updateConnectivityStatus();
   void publishRegistration();
   void authenticateDevice();
   void publishHeartbeat();

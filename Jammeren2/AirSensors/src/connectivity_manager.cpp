@@ -6,8 +6,10 @@
 namespace {
 
 constexpr uint32_t kSetupWindowMs = 180000;
-constexpr uint32_t kStationConnectTimeoutMs = 20000;
+constexpr uint32_t kStationConnectTimeoutMs = 30000;
 constexpr uint32_t kStationReconnectIntervalMs = 15000;
+constexpr char kDefaultWifiSsid[] = "diplom";
+constexpr char kDefaultWifiPassword[] = "CHANGE_ME";
 
 String chipSuffix() {
   const uint64_t chipId = ESP.getEfuseMac();
@@ -24,23 +26,34 @@ void ConnectivityManager::begin(DeviceConfig &config) {
 
   WiFi.persistent(false);
   WiFi.setAutoReconnect(false);
+  WiFi.disconnect(true, true);  // сбросить состояние и NVS-credentials с предыдущей сессии
+  delay(100);
 
   m_setupWindowStartedAtMs = millis();
   m_accessPointSsid = "AirSensor-Setup-" + chipSuffix();
 
   ensureSetupPortal();
 
-  if (hasWifiCredentials(*m_config)) {
-    startStationConnection(m_setupWindowStartedAtMs);
+  // Всегда сначала пробуем "diplom", только потом — сохранённые credentials
+  m_backupSsid = m_config->wifiSsid;
+  m_backupPassword = m_config->wifiPassword;
+  if (m_backupSsid != kDefaultWifiSsid) {
+    m_config->wifiSsid = kDefaultWifiSsid;
+    m_config->wifiPassword = kDefaultWifiPassword;
+    m_usingDefaultCredentials = true;
+    Serial.println(F("Wi-Fi first attempt: diplom"));
   } else {
-    m_state = State::SoftApFallback;
+    m_usingDefaultCredentials = false;
   }
+  startStationConnection(m_setupWindowStartedAtMs);
 }
 
 void ConnectivityManager::loop(uint32_t nowMs) {
   if (m_serverActive) {
     m_server.handleClient();
   }
+
+  handleDefaultCredentialsFallback(nowMs);
 
   if (m_reconnectRequested) {
     restartStationConnection(nowMs);
@@ -191,12 +204,40 @@ void ConnectivityManager::stopSetupPortal() {
   WiFi.mode(WIFI_STA);
 }
 
+void ConnectivityManager::handleDefaultCredentialsFallback(uint32_t nowMs) {
+  if (!m_usingDefaultCredentials) {
+    return;
+  }
+
+  if (m_stationConnected) {
+    // Подключились через "diplom" — сохраняем как основные
+    m_usingDefaultCredentials = false;
+    m_configChanged = true;
+    Serial.println(F("Connected via default Wi-Fi (diplom)"));
+    return;
+  }
+
+  if (m_lastConnectAttemptAtMs == 0) {
+    return;
+  }
+
+  if (nowMs - m_lastConnectAttemptAtMs >= kStationConnectTimeoutMs) {
+    // "diplom" недоступен — переключаемся на сохранённые credentials
+    Serial.println(F("Default Wi-Fi timed out, trying saved credentials"));
+    m_usingDefaultCredentials = false;
+    m_config->wifiSsid = m_backupSsid;
+    m_config->wifiPassword = m_backupPassword;
+    m_lastConnectAttemptAtMs = 0;  // сбросить, чтобы loop запустил startStationConnection
+  }
+}
+
 void ConnectivityManager::startStationConnection(uint32_t nowMs) {
   if (!m_config || !hasWifiCredentials(*m_config)) {
     return;
   }
 
   WiFi.mode(m_accessPointActive ? WIFI_AP_STA : WIFI_STA);
+  WiFi.disconnect(false, false);  // сбросить предыдущую попытку без очистки credentials
   WiFi.begin(m_config->wifiSsid.c_str(), m_config->wifiPassword.c_str());
   m_lastConnectAttemptAtMs = nowMs;
   m_state = State::Connecting;

@@ -128,8 +128,8 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
   }
 
   config.apiBaseUrl = preferences.getString("api_url", kDefaultApiBaseUrl);
-  config.wifiSsid = preferences.getString("wifi_ssid", "");
-  config.wifiPassword = preferences.getString("wifi_pass", "");
+  config.wifiSsid = preferences.getString("wifi_ssid", "diplom");
+  config.wifiPassword = preferences.getString("wifi_pass", "CHANGE_ME");
   config.deviceUuid = preferences.getString("device_uuid", "");
   config.accessToken = preferences.getString("access_tok", "");
   config.registeredHardwareHash = preferences.getString("hw_hash", "");

@@ -4,8 +4,8 @@
 
 struct DeviceConfig {
   String apiBaseUrl = "https://diplom.example.com/api/v1";
-  String wifiSsid;
-  String wifiPassword;
+  String wifiSsid = "diplom";
+  String wifiPassword = "CHANGE_ME";
   String deviceUuid;
   String accessToken;
   String registeredHardwareHash;

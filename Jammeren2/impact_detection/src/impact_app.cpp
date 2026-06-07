@@ -67,6 +67,7 @@ void ImpactApp::loop() {
   handleProtocol();
   m_feedback.setWifiWaiting(m_connectivity.isWifiWaiting());
   m_feedback.update();
+  updateConnectivityStatus();
   printStatus();
   delay(1);
 }
@@ -555,6 +556,20 @@ String ImpactApp::legacyRegistrationHash() const {
   const String seed = ssid + passwordLength;
 #endif
   return String(calculateCrc32(reinterpret_cast<const uint8_t *>(seed.c_str()), seed.length()));
+}
+
+void ImpactApp::updateConnectivityStatus() {
+  ImpactStatusSnapshot status;
+  status.accelG = m_lastAccelMagnitudeG;
+  status.temperatureC = m_lastTemperatureC;
+  status.batteryVoltage = m_lastBatteryVoltage;
+  status.rssi = m_connectivity.wifiRssi();
+  status.uptimeMs = millis();
+  status.buzzerEnabled = m_config.buzzerEnabled;
+  status.lightThresholdG = m_config.lightThresholdG;
+  status.strongThresholdG = m_config.strongThresholdG;
+  status.imuFreqHz = m_config.imuFreqHz;
+  m_connectivity.setStatus(status);
 }
 
 uint32_t ImpactApp::calculateCrc32(const uint8_t *data, size_t length) const {
