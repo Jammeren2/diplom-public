@@ -99,12 +99,23 @@ class DeviceListItem(BaseModel):
     device_type: str
     hardware_hash: str
     access_level: str
+    owner_username: str | None
     is_authorized: bool
     battery_level: Decimal | None
     last_seen: datetime | None
     created_at: datetime
     configuration: dict[str, Any]
     last_status_payload: dict[str, Any]
+
+
+class DeviceShareRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=64, description="Dashboard username to grant viewer access")
+
+
+class DeviceShareResponse(BaseModel):
+    device_uuid: UUID
+    username: str
+    access_level: str = "viewer"
 
 
 class DeviceClaimResponse(BaseModel):

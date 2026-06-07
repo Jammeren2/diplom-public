@@ -11,6 +11,9 @@
           <StatusPill v-if="detail" :tone="online ? 'green' : 'slate'">
             {{ online ? 'онлайн' : 'нет свежей связи' }}
           </StatusPill>
+          <StatusPill v-if="detail" :tone="isOwnDevice ? 'green' : 'purple'">
+            {{ accessLabel }}
+          </StatusPill>
         </div>
         <p class="mt-1 font-mono text-sm text-slate-400">{{ deviceUuid }}</p>
       </div>
@@ -34,10 +37,10 @@
 
     <template v-else-if="detail">
       <div class="grid gap-4 md:grid-cols-2 2xl:grid-cols-5">
-        <MetricCard title="Тип" :value="detail.device_type" :hint="detail.access_level">
+        <MetricCard title="Тип" :value="detail.device_type" :hint="`владелец: ${ownerLabel}`">
           <template #icon><Cpu class="h-5 w-5" /></template>
         </MetricCard>
-        <MetricCard title="Батарея" :value="formatNumber(detail.battery_level, '%')" hint="Последнее значение">
+        <MetricCard title="Батарея" :value="formatNumber(detail.battery_level, ' V')" hint="Последнее значение">
           <template #icon><Battery class="h-5 w-5" /></template>
         </MetricCard>
         <MetricCard title="Связь" :value="lastSeenLabel" hint="last_seen">
@@ -59,6 +62,33 @@
           <template #icon><Camera class="h-5 w-5" /></template>
         </MetricCard>
       </div>
+
+      <section class="panel p-5">
+        <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <p class="label">Доступ</p>
+            <h2 class="mt-1 text-xl font-semibold text-white">Владелец: {{ ownerLabel }}</h2>
+          </div>
+          <form v-if="isOwnDevice" class="grid w-full gap-3 md:grid-cols-[minmax(220px,1fr)_auto_auto] xl:max-w-3xl" @submit.prevent="shareDevice">
+            <label class="space-y-2">
+              <span class="label">Логин пользователя</span>
+              <input v-model.trim="shareUsername" class="field" placeholder="username" type="text" />
+            </label>
+            <button class="btn-primary self-end" type="submit" :disabled="shareLoading || !shareUsername">
+              <Share2 class="h-4 w-4" />
+              Поделиться
+            </button>
+            <button class="btn-danger self-end" type="button" :disabled="deletingDevice" @click="deleteCurrentDevice">
+              <Trash2 class="h-4 w-4" />
+              Удалить
+            </button>
+          </form>
+          <StatusPill v-else tone="purple">{{ accessLabel }}</StatusPill>
+        </div>
+        <div v-if="accessMessage" class="mt-4 rounded-md border border-brand/30 bg-brand/10 px-4 py-3 text-sm text-brand">
+          {{ accessMessage }}
+        </div>
+      </section>
 
       <!-- Time filter — only for devices with standard history -->
       <section v-if="hasSensorHistory || hasImpactHistory" class="panel p-4">
@@ -204,10 +234,14 @@
               <h2 class="mt-1 text-xl font-semibold text-white">ИК контроллер Electra</h2>
             </div>
             <IrControlPanel
+              v-if="isOwnDevice"
               :loading="irSendLoading"
               :default-temp="Number(detail.configuration?.default_temp ?? 22)"
               @send="sendIrCommand"
             />
+            <div v-else class="rounded-md border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">
+              Управление доступно владельцу устройства.
+            </div>
           </section>
         </template>
 
@@ -505,10 +539,14 @@
             <h2 class="mt-1 text-xl font-semibold text-white">Управление кондиционером</h2>
           </div>
           <IrControlPanel
+            v-if="isOwnDevice"
             :loading="irSendLoading"
             :default-temp="Number(detail.configuration?.default_temp ?? 22)"
             @send="sendIrCommand"
           />
+          <div v-else class="rounded-md border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">
+            Управление доступно владельцу устройства.
+          </div>
         </section>
 
         <section class="panel overflow-hidden">
@@ -558,11 +596,15 @@
             <h2 class="mt-1 text-xl font-semibold text-white">Конфигурация устройства</h2>
           </div>
           <DeviceConfigForm
+            v-if="isOwnDevice"
             :configuration="config?.configuration ?? detail.configuration"
             :device-type="detail.device_type"
             :loading="savingConfig"
             @save="saveConfig"
           />
+          <div v-else class="rounded-md border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">
+            Конфигурацию может менять только владелец устройства.
+          </div>
         </section>
 
         <section class="panel overflow-hidden">
@@ -588,6 +630,10 @@
             <div class="flex justify-between gap-4">
               <dt class="text-slate-400">Создано</dt>
               <dd class="text-slate-200">{{ formatDate(detail.created_at) }}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+              <dt class="text-slate-400">Владелец</dt>
+              <dd class="text-slate-200">{{ ownerLabel }}</dd>
             </div>
             <div class="flex justify-between gap-4">
               <dt class="text-slate-400">Последняя связь</dt>
@@ -634,15 +680,18 @@ import {
   Cpu,
   Filter,
   RefreshCw,
+  Share2,
   ShieldAlert,
   SlidersHorizontal,
   Thermometer,
+  Trash2,
   Wifi,
   Zap
 } from 'lucide-vue-next'
 import type {
   DeviceConfigResponse,
   DeviceDetail,
+  DeviceShareResponse,
   ImpactEventRead,
   ImpactHistoryResponse,
   IRCommandRead,
@@ -713,7 +762,11 @@ const historyLoading = ref(false)
 const savingConfig = ref(false)
 const irSendLoading = ref(false)
 const photoViewLoading = ref<number | null>(null)
+const shareLoading = ref(false)
+const deletingDevice = ref(false)
 const error = ref('')
+const accessMessage = ref('')
+const shareUsername = ref('')
 const historyLimit = ref(1000)
 const impactOffset = ref(0)
 const sensorOffset = ref(0)
@@ -825,6 +878,9 @@ const tabs = computed(() => buildDeviceTabs({
 }))
 const online = computed(() => isRecentlySeen(detail.value?.last_seen))
 const lastSeenLabel = computed(() => formatDate(detail.value?.last_seen))
+const isOwnDevice = computed(() => detail.value?.access_level === 'owner')
+const ownerLabel = computed(() => detail.value?.owner_username ?? 'не указан')
+const accessLabel = computed(() => (isOwnDevice.value ? 'ваше устройство' : `доступ от ${ownerLabel.value}`))
 
 const pendingIrCount = computed(() => irCommands.value.filter((cmd) => cmd.status === 'pending').length)
 
@@ -1117,6 +1173,46 @@ async function saveConfig(payload: JsonObject): Promise<void> {
     error.value = getApiRequestErrorMessage(caught, 'Не удалось сохранить конфигурацию.')
   } finally {
     savingConfig.value = false
+  }
+}
+
+async function shareDevice(): Promise<void> {
+  if (!shareUsername.value) {
+    return
+  }
+
+  shareLoading.value = true
+  error.value = ''
+  accessMessage.value = ''
+  try {
+    const result = await api.request<DeviceShareResponse>(`/devices/${deviceUuid.value}/share`, {
+      method: 'POST',
+      body: { username: shareUsername.value }
+    })
+    accessMessage.value = `Доступ выдан пользователю ${result.username}.`
+    shareUsername.value = ''
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось поделиться устройством.')
+  } finally {
+    shareLoading.value = false
+  }
+}
+
+async function deleteCurrentDevice(): Promise<void> {
+  if (!detail.value || !window.confirm(`Удалить устройство "${detail.value.name}"?`)) {
+    return
+  }
+
+  deletingDevice.value = true
+  error.value = ''
+  accessMessage.value = ''
+  try {
+    await api.request(`/devices/${deviceUuid.value}`, { method: 'DELETE' })
+    await navigateTo('/')
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось удалить устройство.')
+  } finally {
+    deletingDevice.value = false
   }
 }
 

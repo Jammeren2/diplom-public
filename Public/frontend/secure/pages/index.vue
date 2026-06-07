@@ -32,7 +32,7 @@
       <MetricCard title="Сильные удары" :value="strongImpactCount" hint="в последних загруженных событиях">
         <template #icon><AlertTriangle class="h-5 w-5" /></template>
       </MetricCard>
-      <MetricCard title="Низкая батарея" :value="lowBatteryCount" hint="ниже 20 процентов">
+      <MetricCard title="Низкая батарея" :value="lowBatteryCount" :hint="`ниже ${LOW_BATTERY_VOLTAGE} В`">
         <template #icon><BatteryWarning class="h-5 w-5" /></template>
       </MetricCard>
     </div>
@@ -105,6 +105,9 @@
                 <td class="table-cell">
                   <div class="font-semibold text-white">{{ device.name }}</div>
                   <div class="text-xs text-slate-500">{{ shortId(device.uuid) }}</div>
+                  <div class="mt-1 text-xs" :class="isOwnDevice(device) ? 'text-brand' : 'text-amber-100'">
+                    {{ ownershipLabel(device) }}
+                  </div>
                 </td>
                 <td class="table-cell text-slate-300">{{ device.device_type }}</td>
                 <td class="table-cell">
@@ -112,13 +115,25 @@
                     {{ statusLabel(device) }}
                   </StatusPill>
                 </td>
-                <td class="table-cell text-slate-300">{{ formatNumber(device.battery_level, '%') }}</td>
+                <td class="table-cell text-slate-300">{{ formatNumber(device.battery_level, ' V') }}</td>
                 <td class="table-cell text-slate-300">{{ formatDate(device.last_seen) }}</td>
                 <td class="table-cell text-right">
-                  <NuxtLink class="btn-secondary px-3 py-1.5 text-xs" :to="`/devices/${device.uuid}`">
-                    Открыть
-                    <ArrowRight class="h-3.5 w-3.5" />
-                  </NuxtLink>
+                  <div class="flex flex-wrap justify-end gap-2">
+                    <NuxtLink class="btn-secondary px-3 py-1.5 text-xs" :to="`/devices/${device.uuid}`">
+                      Открыть
+                      <ArrowRight class="h-3.5 w-3.5" />
+                    </NuxtLink>
+                    <button
+                      v-if="isOwnDevice(device)"
+                      class="btn-danger px-3 py-1.5 text-xs"
+                      type="button"
+                      :disabled="deletingUuid === device.uuid"
+                      @click="deleteDevice(device)"
+                    >
+                      <Trash2 class="h-3.5 w-3.5" />
+                      Удалить
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -185,7 +200,8 @@ import {
   RadioTower,
   RefreshCw,
   Search,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Trash2
 } from 'lucide-vue-next'
 import type { DeviceDetail, DeviceListItem } from '~/types/api'
 import { getApiRequestErrorMessage } from '~/utils/apiClient'
@@ -201,12 +217,12 @@ const error = ref('')
 const searchTerm = ref('')
 const statusFilter = ref<StatusFilter>('all')
 const typeFilter = ref('all')
+const deletingUuid = ref<string | null>(null)
+const LOW_BATTERY_VOLTAGE = 3.5
 
 const deviceTypes = computed(() => Array.from(new Set(devices.value.map((device) => device.device_type))).sort())
 const onlineCount = computed(() => devices.value.filter((device) => isRecentlySeen(device.last_seen)).length)
-const lowBatteryCount = computed(
-  () => devices.value.filter((device) => Number(device.battery_level ?? 100) < 20).length
-)
+const lowBatteryCount = computed(() => devices.value.filter((device) => isLowBattery(device)).length)
 const strongImpactCount = computed(() =>
   Object.values(details.value).reduce((total, detail) => {
     return total + detail.recent_impacts.filter((event) => event.severity === 'strong').length
@@ -256,12 +272,12 @@ const attentionItems = computed(() => {
         tone: 'slate'
       })
     }
-    if (Number(device.battery_level ?? 100) < 20) {
+    if (isLowBattery(device)) {
       items.push({
         key: `battery-${device.uuid}`,
         deviceUuid: device.uuid,
         title: device.name,
-        detail: `Батарея: ${formatNumber(device.battery_level, '%')}`,
+        detail: `Батарея: ${formatNumber(device.battery_level, ' V')}`,
         label: 'battery',
         tone: 'yellow'
       })
@@ -365,6 +381,39 @@ function statusLabel(device: DeviceListItem): string {
     return 'pending'
   }
   return isRecentlySeen(device.last_seen) ? 'online' : 'offline'
+}
+
+function isOwnDevice(device: DeviceListItem): boolean {
+  return device.access_level === 'owner'
+}
+
+function ownershipLabel(device: DeviceListItem): string {
+  return isOwnDevice(device) ? 'ваше устройство' : `владелец: ${device.owner_username ?? 'не указан'}`
+}
+
+function isLowBattery(device: DeviceListItem): boolean {
+  const voltage = Number(device.battery_level)
+  return Number.isFinite(voltage) && voltage < LOW_BATTERY_VOLTAGE
+}
+
+async function deleteDevice(device: DeviceListItem): Promise<void> {
+  if (!window.confirm(`Удалить устройство "${device.name}"?`)) {
+    return
+  }
+
+  deletingUuid.value = device.uuid
+  error.value = ''
+  try {
+    await api.request(`/devices/${device.uuid}`, { method: 'DELETE' })
+    devices.value = devices.value.filter((item) => item.uuid !== device.uuid)
+    const nextDetails = { ...details.value }
+    delete nextDetails[device.uuid]
+    details.value = nextDetails
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось удалить устройство.')
+  } finally {
+    deletingUuid.value = null
+  }
 }
 
 onMounted(() => {

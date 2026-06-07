@@ -55,6 +55,7 @@ export interface DeviceListItem {
   device_type: string
   hardware_hash: string
   access_level: string
+  owner_username: string | null
   is_authorized: boolean
   battery_level: string | number | null
   last_seen: string | null
@@ -71,6 +72,12 @@ export interface DeviceConfigResponse {
   device_uuid: string
   device_type: string
   configuration: JsonObject
+}
+
+export interface DeviceShareResponse {
+  device_uuid: string
+  username: string
+  access_level: string
 }
 
 export interface ImpactEventRead {

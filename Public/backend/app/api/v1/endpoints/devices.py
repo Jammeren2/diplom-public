@@ -22,6 +22,8 @@ from app.schemas.device import (
     DeviceRegistrationPending,
     DeviceRegistrationSuccess,
     DeviceRegisterRequest,
+    DeviceShareRequest,
+    DeviceShareResponse,
     DeviceTokenResponse,
 )
 from app.schemas.telemetry import (
@@ -107,6 +109,35 @@ async def get_device_detail(
 ) -> dict:
     result = await device_service.get_device_detail(session, current_user, device_uuid)
     return api_response("ok", "Device details loaded", result.model_dump())
+
+
+@router.post(
+    "/{device_uuid}/share",
+    response_model=ApiResponse[DeviceShareResponse],
+    summary="Share own device with another dashboard user",
+)
+async def share_device(
+    device_uuid: UUID,
+    payload: DeviceShareRequest,
+    session: AsyncSession = Depends(get_db_session),
+    current_user=Depends(get_current_user),
+) -> dict:
+    result = await device_service.share_device(session, current_user, device_uuid, payload)
+    return api_response("ok", "Device shared successfully", result.model_dump())
+
+
+@router.delete(
+    "/{device_uuid}",
+    response_model=ApiResponse[dict[str, str]],
+    summary="Delete own device",
+)
+async def delete_device(
+    device_uuid: UUID,
+    session: AsyncSession = Depends(get_db_session),
+    current_user=Depends(get_current_user),
+) -> dict:
+    await device_service.delete_owned_device(session, current_user, device_uuid)
+    return api_response("ok", "Device deleted", {"uuid": str(device_uuid)})
 
 
 @router.get(
