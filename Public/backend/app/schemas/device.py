@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.telemetry import ImpactEventRead, SensorDataRead
+from app.schemas.telemetry import ImpactEventRead, LeakEventRead, MotionPhotoRead, SensorDataRead
 
 
 class DeviceRegisterRequest(BaseModel):
@@ -163,3 +163,5 @@ class DeviceDetail(DeviceListItem):
     registration_payload: dict[str, Any]
     recent_impacts: list[ImpactEventRead]
     recent_sensor_data: list[SensorDataRead]
+    recent_photos: list[MotionPhotoRead]
+    recent_leak_events: list[LeakEventRead]

@@ -235,3 +235,25 @@ class SensorHistoryResponse(BaseModel):
     has_more: bool
     available_from: datetime | None
     available_to: datetime | None
+
+
+class LeakHistoryResponse(BaseModel):
+    items: list[LeakEventRead]
+    total: int
+    total_available: int
+    limit: int
+    offset: int
+    has_more: bool
+    available_from: datetime | None
+    available_to: datetime | None
+
+
+class PhotoHistoryResponse(BaseModel):
+    items: list[MotionPhotoRead]
+    total: int
+    total_available: int
+    limit: int
+    offset: int
+    has_more: bool
+    available_from: datetime | None
+    available_to: datetime | None

@@ -16,7 +16,7 @@ from app.core.exceptions import ApiException
 from app.core.security import create_access_token
 from app.database import utcnow
 from app.models.device import Device, DeviceType, UserDeviceAccess
-from app.models.history import AirSensorData, ImpactEvent
+from app.models.history import AirSensorData, ImpactEvent, LeakEvent, MotionPhoto
 from app.models.user import User
 from app.schemas.device import (
     DeviceAuthRequest,
@@ -31,7 +31,16 @@ from app.schemas.device import (
     DeviceRegisterRequest,
     DeviceTokenResponse,
 )
-from app.schemas.telemetry import ImpactEventRead, ImpactHistoryResponse, SensorDataRead, SensorHistoryResponse
+from app.schemas.telemetry import (
+    ImpactEventRead,
+    ImpactHistoryResponse,
+    LeakEventRead,
+    LeakHistoryResponse,
+    MotionPhotoRead,
+    PhotoHistoryResponse,
+    SensorDataRead,
+    SensorHistoryResponse,
+)
 
 IMPACT_DEVICE_TYPE = "ImpactDetector"
 AIR_DEVICE_TYPE = "AirQualityStation"
@@ -273,9 +282,23 @@ class DeviceService:
             .order_by(AirSensorData.timestamp.desc())
             .limit(20)
         )
+        photo_stmt = (
+            select(MotionPhoto)
+            .where(MotionPhoto.device_uuid == device_uuid)
+            .order_by(MotionPhoto.timestamp.desc())
+            .limit(20)
+        )
+        leak_stmt = (
+            select(LeakEvent)
+            .where(LeakEvent.device_uuid == device_uuid)
+            .order_by(LeakEvent.timestamp.desc())
+            .limit(20)
+        )
 
         impacts = (await session.execute(impact_stmt)).scalars().all()
         sensor_data = (await session.execute(sensor_stmt)).scalars().all()
+        photos = (await session.execute(photo_stmt)).scalars().all()
+        leak_events = (await session.execute(leak_stmt)).scalars().all()
 
         serialized = self.serialize_device(device, access_level).model_dump()
         return DeviceDetail(
@@ -283,6 +306,8 @@ class DeviceService:
             registration_payload=device.registration_payload,
             recent_impacts=[ImpactEventRead.model_validate(item) for item in impacts],
             recent_sensor_data=[SensorDataRead.model_validate(item) for item in sensor_data],
+            recent_photos=[MotionPhotoRead.model_validate(item) for item in photos],
+            recent_leak_events=[LeakEventRead.model_validate(item) for item in leak_events],
         )
 
     async def get_device_config_for_user(self, session: AsyncSession, user: User, device_uuid: UUID) -> DeviceConfigResponse:
@@ -461,6 +486,102 @@ class DeviceService:
 
         return SensorHistoryResponse(
             items=[SensorDataRead.model_validate(item) for item in rows],
+            total=total,
+            total_available=total_available,
+            limit=limit,
+            offset=offset,
+            has_more=False if downsampled else offset + len(rows) < total,
+            available_from=available_from,
+            available_to=available_to,
+        )
+
+    async def list_filtered_leak_history(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+        *,
+        start_at: datetime | None,
+        end_at: datetime | None,
+        limit: int,
+        offset: int,
+        order: str,
+        event_type: str | None,
+    ) -> LeakHistoryResponse:
+        await self._get_user_device(session, user, device_uuid)
+        filters = [LeakEvent.device_uuid == device_uuid]
+        filters.extend(self._timestamp_filters(LeakEvent.timestamp, start_at, end_at))
+        if event_type is not None:
+            filters.append(LeakEvent.event_type == event_type)
+
+        total_available, available_from, available_to = await self._history_totals(
+            session,
+            LeakEvent,
+            LeakEvent.timestamp,
+            device_uuid,
+        )
+        total = await self._filtered_count(session, LeakEvent, filters)
+        rows, downsampled = await self._load_dashboard_history_rows(
+            session,
+            LeakEvent,
+            LeakEvent.timestamp,
+            filters,
+            total=total,
+            limit=limit,
+            offset=offset,
+            order=order,
+        )
+
+        return LeakHistoryResponse(
+            items=[LeakEventRead.model_validate(item) for item in rows],
+            total=total,
+            total_available=total_available,
+            limit=limit,
+            offset=offset,
+            has_more=False if downsampled else offset + len(rows) < total,
+            available_from=available_from,
+            available_to=available_to,
+        )
+
+    async def list_filtered_photo_history(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+        *,
+        start_at: datetime | None,
+        end_at: datetime | None,
+        limit: int,
+        offset: int,
+        order: str,
+        trigger: str | None,
+    ) -> PhotoHistoryResponse:
+        await self._get_user_device(session, user, device_uuid)
+        filters = [MotionPhoto.device_uuid == device_uuid]
+        filters.extend(self._timestamp_filters(MotionPhoto.timestamp, start_at, end_at))
+        if trigger is not None:
+            filters.append(MotionPhoto.trigger == trigger)
+
+        total_available, available_from, available_to = await self._history_totals(
+            session,
+            MotionPhoto,
+            MotionPhoto.timestamp,
+            device_uuid,
+        )
+        total = await self._filtered_count(session, MotionPhoto, filters)
+        rows, downsampled = await self._load_dashboard_history_rows(
+            session,
+            MotionPhoto,
+            MotionPhoto.timestamp,
+            filters,
+            total=total,
+            limit=limit,
+            offset=offset,
+            order=order,
+        )
+
+        return PhotoHistoryResponse(
+            items=[MotionPhotoRead.model_validate(item) for item in rows],
             total=total,
             total_available=total_available,
             limit=limit,

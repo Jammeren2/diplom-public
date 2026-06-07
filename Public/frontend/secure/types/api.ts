@@ -109,11 +109,15 @@ export interface HistoryResponse<T> {
 
 export type ImpactHistoryResponse = HistoryResponse<ImpactEventRead>
 export type SensorHistoryResponse = HistoryResponse<SensorDataRead>
+export type LeakHistoryResponse = HistoryResponse<LeakEventRead>
+export type PhotoHistoryResponse = HistoryResponse<MotionPhotoRead>
 
 export interface DeviceDetail extends DeviceListItem {
   registration_payload: JsonObject
   recent_impacts: ImpactEventRead[]
   recent_sensor_data: SensorDataRead[]
+  recent_photos: MotionPhotoRead[]
+  recent_leak_events: LeakEventRead[]
 }
 
 export interface MotionPhotoRead {
