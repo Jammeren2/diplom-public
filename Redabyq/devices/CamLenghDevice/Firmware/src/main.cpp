@@ -74,9 +74,9 @@ static const char *kAdminPass = "admin";
 WebServer g_httpServer(80);
 
 // ─── Backend ───────────────────────────────────────────────────────────────
-static const char *kApiHost = "diplom.example.com";
+static const char *kApiHost = "dev.example.com";
 static const uint16_t kApiPort = 443;
-static const char *kApiBaseUrl = "https://diplom.example.com/api/v1";
+static const char *kApiBaseUrl = "https://dev.example.com/api/v1";
 static const char *kDeviceType = "MotionCamera";
 static const uint16_t kHttpTimeoutMs = 15000;
 static const char *kPhotoDir = "/photos";

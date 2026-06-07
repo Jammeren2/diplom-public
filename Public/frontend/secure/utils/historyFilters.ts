@@ -1,6 +1,6 @@
 export type HistoryOrder = 'asc' | 'desc'
 export type TimePreset = '15m' | '1h' | '6h' | '24h' | '7d' | 'custom'
-export type DeviceTabKey = 'overview' | 'telemetry' | 'events' | 'config' | 'diagnostics'
+export type DeviceTabKey = 'overview' | 'telemetry' | 'events' | 'photos' | 'leaks' | 'ir_commands' | 'config' | 'diagnostics'
 
 export interface HistoryQueryState {
   startAt?: string | null
@@ -14,6 +14,7 @@ export interface HistoryQueryState {
 export interface DeviceTabVisibility {
   hasSensorHistory: boolean
   hasImpactHistory: boolean
+  deviceType?: string
 }
 
 export interface DeviceTab {
@@ -25,6 +26,9 @@ const DEVICE_TABS: DeviceTab[] = [
   { key: 'overview', label: 'Обзор' },
   { key: 'telemetry', label: 'Телеметрия' },
   { key: 'events', label: 'События' },
+  { key: 'photos', label: 'Фото' },
+  { key: 'leaks', label: 'Утечки' },
+  { key: 'ir_commands', label: 'ИК команды' },
   { key: 'config', label: 'Конфигурация' },
   { key: 'diagnostics', label: 'Диагностика' }
 ]
@@ -85,12 +89,11 @@ export function toDatetimeLocalValue(date: Date): string {
 
 export function buildDeviceTabs(visibility: DeviceTabVisibility): DeviceTab[] {
   return DEVICE_TABS.filter((tab) => {
-    if (tab.key === 'telemetry') {
-      return visibility.hasSensorHistory
-    }
-    if (tab.key === 'events') {
-      return visibility.hasImpactHistory
-    }
+    if (tab.key === 'telemetry') return visibility.hasSensorHistory
+    if (tab.key === 'events') return visibility.hasImpactHistory
+    if (tab.key === 'photos') return visibility.deviceType === 'MotionCamera'
+    if (tab.key === 'leaks') return visibility.deviceType === 'WaterLeakSensor'
+    if (tab.key === 'ir_commands') return visibility.deviceType === 'IRController'
     return true
   })
 }

@@ -115,8 +115,125 @@ export const airConfigFields: ConfigField[] = [
   }
 ]
 
+export const motionConfigFields: ConfigField[] = [
+  {
+    key: 'distance_sensitivity_cm',
+    label: 'Чувствительность, см',
+    type: 'number',
+    min: '0.5',
+    max: '450',
+    step: '0.5',
+    description: 'Отклонение от базовой линии для триггера фото'
+  },
+  {
+    key: 'measure_interval_ms',
+    label: 'Интервал измерения, мс',
+    type: 'number',
+    min: '50',
+    max: '600000',
+    step: '50',
+    description: 'Интервал опроса ультразвукового датчика'
+  },
+  {
+    key: 'jpeg_quality',
+    label: 'Качество JPEG (4–63)',
+    type: 'number',
+    min: '4',
+    max: '63',
+    step: '1',
+    description: 'Качество OV2640 JPEG (меньше = лучше качество)'
+  },
+  {
+    key: 'led_flash_enabled',
+    label: 'Вспышка LED',
+    type: 'boolean',
+    description: 'Включить вспышку при захвате фото'
+  }
+]
+
+export const irConfigFields: ConfigField[] = [
+  {
+    key: 'default_temp',
+    label: 'Температура по умолчанию, °C',
+    type: 'number',
+    min: '16',
+    max: '30',
+    step: '1',
+    description: 'Целевая температура кондиционера'
+  },
+  {
+    key: 'poll_interval_ms',
+    label: 'Интервал опроса команд, мс',
+    type: 'number',
+    min: '500',
+    max: '600000',
+    step: '500',
+    description: 'Интервал проверки очереди ИК команд'
+  }
+]
+
+export const leakConfigFields: ConfigField[] = [
+  {
+    key: 'temp_min',
+    label: 'Темп. мин, °C',
+    type: 'number',
+    step: '0.1',
+    description: 'Нижний критический порог температуры'
+  },
+  {
+    key: 'temp_max',
+    label: 'Темп. макс, °C',
+    type: 'number',
+    step: '0.1',
+    description: 'Верхний критический порог температуры'
+  },
+  {
+    key: 'pressure_min',
+    label: 'Давление мин',
+    type: 'number',
+    step: '0.5',
+    description: 'Нижний критический порог давления'
+  },
+  {
+    key: 'pressure_max',
+    label: 'Давление макс',
+    type: 'number',
+    step: '0.5',
+    description: 'Верхний критический порог давления'
+  },
+  {
+    key: 'leak_adc_threshold',
+    label: 'Порог ADC протечки',
+    type: 'number',
+    min: '0',
+    max: '1024',
+    step: '1',
+    description: 'ADC HW-038 выше которого фиксируется вода'
+  },
+  {
+    key: 'sample_interval_ms',
+    label: 'Интервал сэмплинга, мс',
+    type: 'number',
+    min: '100',
+    max: '600000',
+    step: '100',
+    description: 'Интервал чтения датчиков'
+  },
+  {
+    key: 'buzzer_enabled',
+    label: 'Зуммер',
+    type: 'boolean',
+    description: 'Звуковая сигнализация при тревоге'
+  }
+]
+
 export function getConfigFields(deviceType: string): ConfigField[] {
-  return deviceType === 'ImpactDetector' ? impactConfigFields : airConfigFields
+  if (deviceType === 'ImpactDetector') return impactConfigFields
+  if (deviceType === 'AirQualityStation') return airConfigFields
+  if (deviceType === 'MotionCamera') return motionConfigFields
+  if (deviceType === 'IRController') return irConfigFields
+  if (deviceType === 'WaterLeakSensor') return leakConfigFields
+  return airConfigFields
 }
 
 export function buildConfigPayload(deviceType: string, values: Record<string, unknown>): JsonObject {

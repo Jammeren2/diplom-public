@@ -1,5 +1,5 @@
-const backendBase = 'https://diplom.example.com'
-const apiBase = 'https://diplom.example.com/api/v1'
+const backendBase = 'https://dev.example.com/'
+const apiBase = 'https://dev.example.com/api/v1'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-05-16',

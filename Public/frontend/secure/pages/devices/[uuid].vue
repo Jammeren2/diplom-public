@@ -43,15 +43,25 @@
         <MetricCard title="Связь" :value="lastSeenLabel" hint="last_seen">
           <template #icon><Wifi class="h-5 w-5" /></template>
         </MetricCard>
-        <MetricCard title="Телеметрия" :value="sensorHistory?.total_available ?? 0" hint="всего записей датчиков">
+        <MetricCard :title="metricDataTitle" :value="metricDataValue" :hint="metricDataHint">
           <template #icon><Thermometer class="h-5 w-5" /></template>
         </MetricCard>
-        <MetricCard title="События" :value="impactHistory?.total_available ?? 0" hint="всего ударов">
+        <MetricCard v-if="!isMotionCamera && !isWaterLeakSensor && !isIRController" title="События" :value="impactHistory?.total_available ?? 0" hint="всего ударов">
           <template #icon><ShieldAlert class="h-5 w-5" /></template>
+        </MetricCard>
+        <MetricCard v-else-if="isWaterLeakSensor" :title="leakLastTempLabel" :value="leakLastTemp" hint="последнее значение из статуса">
+          <template #icon><Thermometer class="h-5 w-5" /></template>
+        </MetricCard>
+        <MetricCard v-else-if="isIRController" title="Ожидают" :value="pendingIrCount" hint="команд в очереди">
+          <template #icon><Zap class="h-5 w-5" /></template>
+        </MetricCard>
+        <MetricCard v-else-if="isMotionCamera" title="SD-карта" :value="photos.filter(p => p.stored_on_sd).length" hint="фото сохранено на SD">
+          <template #icon><Camera class="h-5 w-5" /></template>
         </MetricCard>
       </div>
 
-      <section class="panel p-4">
+      <!-- Time filter — only for devices with standard history -->
+      <section v-if="hasSensorHistory || hasImpactHistory" class="panel p-4">
         <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <p class="label">Период анализа</p>
@@ -99,8 +109,9 @@
         </button>
       </div>
 
+      <!-- ── OVERVIEW ──────────────────────────────────────────────────── -->
       <section v-if="activeTab === 'overview'" class="space-y-6">
-        <div class="grid gap-6 2xl:grid-cols-[1.2fr_0.8fr]">
+        <div v-if="hasSensorHistory || hasImpactHistory" class="grid gap-6 2xl:grid-cols-[1.2fr_0.8fr]">
           <TelemetryHistoryChart
             v-if="hasSensorHistory"
             title="Телеметрия"
@@ -117,6 +128,90 @@
           />
         </div>
 
+        <!-- MotionCamera overview -->
+        <template v-if="isMotionCamera">
+          <section class="panel p-5">
+            <div class="mb-4">
+              <p class="label">Состояние камеры</p>
+              <h2 class="mt-1 text-xl font-semibold text-white">Последний статус</h2>
+            </div>
+            <dl class="grid gap-3 md:grid-cols-3 text-sm">
+              <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
+                <dt class="text-slate-400">Расстояние</dt>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.distance_cm, ' см') }}</dd>
+              </div>
+              <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
+                <dt class="text-slate-400">Базовая линия</dt>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.baseline_cm, ' см') }}</dd>
+              </div>
+              <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
+                <dt class="text-slate-400">RSSI</dt>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.rssi, ' dBm') }}</dd>
+              </div>
+            </dl>
+          </section>
+          <section class="panel overflow-hidden">
+            <div class="border-b border-white/10 p-4">
+              <p class="label">Последние фото</p>
+              <h2 class="mt-1 text-xl font-semibold text-white">Лента захватов</h2>
+            </div>
+            <div v-if="!photos.length" class="p-6 text-sm text-slate-400">Фото пока нет.</div>
+            <div v-else class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+              <PhotoCard
+                v-for="photo in photos.slice(0, 6)"
+                :key="photo.id"
+                :photo="photo"
+                :loading="photoViewLoading === photo.id"
+                @view="viewPhoto(photo)"
+              />
+            </div>
+          </section>
+        </template>
+
+        <!-- WaterLeakSensor overview -->
+        <template v-if="isWaterLeakSensor">
+          <section class="panel p-5">
+            <div class="mb-4">
+              <p class="label">Текущий статус датчика</p>
+              <h2 class="mt-1 text-xl font-semibold text-white">Последнее измерение</h2>
+            </div>
+            <dl class="grid gap-3 md:grid-cols-4 text-sm">
+              <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
+                <dt class="text-slate-400">Температура</dt>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.temperature, ' °C') }}</dd>
+              </div>
+              <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
+                <dt class="text-slate-400">Влажность</dt>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.humidity, '%') }}</dd>
+              </div>
+              <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
+                <dt class="text-slate-400">Давление</dt>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ formatNumber(detail.last_status_payload?.pressure, '') }}</dd>
+              </div>
+              <div class="rounded-md border border-white/10 bg-white/[0.02] p-3">
+                <dt class="text-slate-400">ADC (HW-038)</dt>
+                <dd class="mt-1 text-lg font-semibold text-white">{{ detail.last_status_payload?.adc_value ?? 'нет данных' }}</dd>
+              </div>
+            </dl>
+          </section>
+        </template>
+
+        <!-- IRController overview -->
+        <template v-if="isIRController">
+          <section class="panel p-5">
+            <div class="mb-4">
+              <p class="label">Быстрое управление</p>
+              <h2 class="mt-1 text-xl font-semibold text-white">ИК контроллер Electra</h2>
+            </div>
+            <IrControlPanel
+              :loading="irSendLoading"
+              :default-temp="Number(detail.configuration?.default_temp ?? 22)"
+              @send="sendIrCommand"
+            />
+          </section>
+        </template>
+
+        <!-- Recent events feed (all types) -->
         <section class="panel overflow-hidden">
           <div class="border-b border-white/10 p-4">
             <p class="label">Лента оператора</p>
@@ -140,6 +235,7 @@
         </section>
       </section>
 
+      <!-- ── TELEMETRY ─────────────────────────────────────────────────── -->
       <section v-else-if="activeTab === 'telemetry'" class="space-y-6">
         <section class="panel p-4">
           <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -231,6 +327,7 @@
         </HistoryTableShell>
       </section>
 
+      <!-- ── EVENTS (impacts) ──────────────────────────────────────────── -->
       <section v-else-if="activeTab === 'events'" class="space-y-6">
         <section class="panel p-4">
           <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -322,6 +419,138 @@
         </HistoryTableShell>
       </section>
 
+      <!-- ── PHOTOS (MotionCamera) ─────────────────────────────────────── -->
+      <section v-else-if="activeTab === 'photos'" class="space-y-6">
+        <section class="panel p-4">
+          <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div>
+              <p class="label">MotionCamera</p>
+              <h2 class="mt-1 text-xl font-semibold text-white">Захваченные фото</h2>
+            </div>
+            <button class="btn-secondary" type="button" :disabled="historyLoading" @click="loadPhotos">
+              <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': historyLoading }" />
+              Обновить
+            </button>
+          </div>
+        </section>
+
+        <div v-if="historyLoading && !photos.length" class="panel p-6 text-sm text-slate-400">Загрузка фото...</div>
+        <div v-else-if="!photos.length" class="panel p-6 text-sm text-slate-400">Фото пока не было загружено устройством.</div>
+        <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <PhotoCard
+            v-for="photo in photos"
+            :key="photo.id"
+            :photo="photo"
+            :loading="photoViewLoading === photo.id"
+            @view="viewPhoto(photo)"
+          />
+        </div>
+      </section>
+
+      <!-- ── LEAKS (WaterLeakSensor) ───────────────────────────────────── -->
+      <section v-else-if="activeTab === 'leaks'" class="space-y-6">
+        <section class="panel p-4">
+          <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div>
+              <p class="label">WaterLeakSensor</p>
+              <h2 class="mt-1 text-xl font-semibold text-white">Тревоги протечки и температуры</h2>
+            </div>
+            <button class="btn-secondary" type="button" :disabled="historyLoading" @click="loadLeakEvents">
+              <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': historyLoading }" />
+              Обновить
+            </button>
+          </div>
+        </section>
+
+        <section class="panel overflow-hidden">
+          <div class="border-b border-white/10 p-4">
+            <h2 class="text-lg font-semibold text-white">Журнал тревог</h2>
+            <p class="mt-1 text-sm text-slate-400">{{ leakEvents.length }} записей загружено</p>
+          </div>
+          <div v-if="!leakEvents.length" class="p-6 text-sm text-slate-400">Тревог пока не зафиксировано.</div>
+          <div v-else class="overflow-x-auto">
+            <table class="min-w-full">
+              <thead class="table-head sticky top-0">
+                <tr>
+                  <th class="px-4 py-3">Время</th>
+                  <th class="px-4 py-3">Тип тревоги</th>
+                  <th class="px-4 py-3">Температура</th>
+                  <th class="px-4 py-3">Влажность</th>
+                  <th class="px-4 py-3">Давление</th>
+                  <th class="px-4 py-3">ADC</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="event in leakEvents" :key="event.id" class="hover:bg-white/[0.03]">
+                  <td class="table-cell text-slate-300">{{ formatDate(event.timestamp) }}</td>
+                  <td class="table-cell">
+                    <StatusPill :tone="leakEventTone(event.event_type)">{{ leakEventLabel(event.event_type) }}</StatusPill>
+                  </td>
+                  <td class="table-cell text-slate-300">{{ formatNumber(event.temperature, ' °C') }}</td>
+                  <td class="table-cell text-slate-300">{{ formatNumber(event.humidity, '%') }}</td>
+                  <td class="table-cell text-slate-300">{{ formatNumber(event.pressure, '') }}</td>
+                  <td class="table-cell text-slate-300">{{ event.adc_value ?? '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── IR COMMANDS (IRController) ───────────────────────────────── -->
+      <section v-else-if="activeTab === 'ir_commands'" class="space-y-6">
+        <section class="panel p-5">
+          <div class="mb-5">
+            <p class="label">ИК контроллер Electra</p>
+            <h2 class="mt-1 text-xl font-semibold text-white">Управление кондиционером</h2>
+          </div>
+          <IrControlPanel
+            :loading="irSendLoading"
+            :default-temp="Number(detail.configuration?.default_temp ?? 22)"
+            @send="sendIrCommand"
+          />
+        </section>
+
+        <section class="panel overflow-hidden">
+          <div class="flex items-center justify-between border-b border-white/10 p-4">
+            <div>
+              <p class="label">История команд</p>
+              <h2 class="mt-1 text-lg font-semibold text-white">Последние {{ irCommands.length }} команд</h2>
+            </div>
+            <button class="btn-secondary px-3 py-1.5 text-xs" type="button" :disabled="historyLoading" @click="loadIrCommands">
+              <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': historyLoading }" />
+              Обновить
+            </button>
+          </div>
+          <div v-if="!irCommands.length" class="p-6 text-sm text-slate-400">Команды пока не отправлялись.</div>
+          <div v-else class="overflow-x-auto">
+            <table class="min-w-full">
+              <thead class="table-head sticky top-0">
+                <tr>
+                  <th class="px-4 py-3">Время</th>
+                  <th class="px-4 py-3">Команда</th>
+                  <th class="px-4 py-3">Температура</th>
+                  <th class="px-4 py-3">Статус</th>
+                  <th class="px-4 py-3">Доставлено</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="cmd in irCommands" :key="cmd.id" class="hover:bg-white/[0.03]">
+                  <td class="table-cell text-slate-300">{{ formatDate(cmd.created_at) }}</td>
+                  <td class="table-cell font-semibold text-white">{{ irCommandLabel(cmd.command) }}</td>
+                  <td class="table-cell text-slate-300">{{ cmd.temperature !== null ? `${cmd.temperature} °C` : '—' }}</td>
+                  <td class="table-cell">
+                    <StatusPill :tone="irCommandStatusTone(cmd.status)">{{ irCommandStatusLabel(cmd.status) }}</StatusPill>
+                  </td>
+                  <td class="table-cell text-slate-300">{{ formatDate(cmd.delivered_at) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ── CONFIG ────────────────────────────────────────────────────── -->
       <section v-else-if="activeTab === 'config'" class="grid gap-6 xl:grid-cols-[1fr_420px]">
         <section class="panel p-5">
           <div class="mb-5">
@@ -344,6 +573,7 @@
         </section>
       </section>
 
+      <!-- ── DIAGNOSTICS ────────────────────────────────────────────────── -->
       <section v-else-if="activeTab === 'diagnostics'" class="grid gap-6 xl:grid-cols-2">
         <section class="panel overflow-hidden">
           <div class="border-b border-white/10 p-4">
@@ -400,20 +630,25 @@
 import {
   ArrowLeft,
   Battery,
+  Camera,
   Cpu,
   Filter,
   RefreshCw,
   ShieldAlert,
   SlidersHorizontal,
   Thermometer,
-  Wifi
+  Wifi,
+  Zap
 } from 'lucide-vue-next'
 import type {
   DeviceConfigResponse,
   DeviceDetail,
   ImpactEventRead,
   ImpactHistoryResponse,
+  IRCommandRead,
   JsonObject,
+  LeakEventRead,
+  MotionPhotoRead,
   SensorDataRead,
   SensorHistoryResponse
 } from '~/types/api'
@@ -468,10 +703,16 @@ const detail = ref<DeviceDetail | null>(null)
 const config = ref<DeviceConfigResponse | null>(null)
 const impactHistory = ref<ImpactHistoryResponse | null>(null)
 const sensorHistory = ref<SensorHistoryResponse | null>(null)
+const photos = ref<MotionPhotoRead[]>([])
+const leakEvents = ref<LeakEventRead[]>([])
+const irCommands = ref<IRCommandRead[]>([])
+
 const activeTab = ref<DeviceTabKey>('overview')
 const loading = ref(false)
 const historyLoading = ref(false)
 const savingConfig = ref(false)
+const irSendLoading = ref(false)
+const photoViewLoading = ref<number | null>(null)
 const error = ref('')
 const historyLimit = ref(1000)
 const impactOffset = ref(0)
@@ -566,20 +807,56 @@ const severityOptions = [
   { value: 'strong', label: 'Сильные' }
 ]
 
+// ── Device type ─────────────────────────────────────────────────────────────
+const deviceType = computed(() => detail.value?.device_type ?? '')
+const isMotionCamera = computed(() => deviceType.value === 'MotionCamera')
+const isWaterLeakSensor = computed(() => deviceType.value === 'WaterLeakSensor')
+const isIRController = computed(() => deviceType.value === 'IRController')
+
+// ── Derived state ────────────────────────────────────────────────────────────
 const impacts = computed(() => impactHistory.value?.items ?? [])
 const sensors = computed(() => sensorHistory.value?.items ?? [])
 const hasImpactHistory = computed(() => (impactHistory.value?.total_available ?? detail.value?.recent_impacts.length ?? 0) > 0)
 const hasSensorHistory = computed(() => (sensorHistory.value?.total_available ?? detail.value?.recent_sensor_data.length ?? 0) > 0)
-const tabs = computed(() => buildDeviceTabs({ hasSensorHistory: hasSensorHistory.value, hasImpactHistory: hasImpactHistory.value }))
+const tabs = computed(() => buildDeviceTabs({
+  hasSensorHistory: hasSensorHistory.value,
+  hasImpactHistory: hasImpactHistory.value,
+  deviceType: deviceType.value
+}))
 const online = computed(() => isRecentlySeen(detail.value?.last_seen))
 const lastSeenLabel = computed(() => formatDate(detail.value?.last_seen))
+
+const pendingIrCount = computed(() => irCommands.value.filter((cmd) => cmd.status === 'pending').length)
+
+const metricDataTitle = computed(() => {
+  if (isMotionCamera.value) return 'Фото'
+  if (isWaterLeakSensor.value) return 'Утечки'
+  if (isIRController.value) return 'ИК команды'
+  return 'Телеметрия'
+})
+const metricDataValue = computed(() => {
+  if (isMotionCamera.value) return photos.value.length
+  if (isWaterLeakSensor.value) return leakEvents.value.length
+  if (isIRController.value) return irCommands.value.length
+  return sensorHistory.value?.total_available ?? 0
+})
+const metricDataHint = computed(() => {
+  if (isMotionCamera.value) return 'загружено фото'
+  if (isWaterLeakSensor.value) return 'событий тревоги загружено'
+  if (isIRController.value) return 'команд загружено'
+  return 'всего записей датчиков'
+})
+
+const leakLastTemp = computed(() => {
+  const val = detail.value?.last_status_payload?.temperature
+  return formatNumber(val as string | number | null | undefined, ' °C')
+})
+const leakLastTempLabel = computed(() => 'Температура')
 
 const historySubtitle = computed(() => {
   const from = toApiDateTime(startInput.value)
   const to = toApiDateTime(endInput.value)
-  if (!from || !to) {
-    return 'все доступные данные'
-  }
+  if (!from || !to) return 'все доступные данные'
   return `${formatDate(from)} - ${formatDate(to)}`
 })
 
@@ -659,7 +936,36 @@ const recentTimeline = computed(() => {
       value: formatNumber(row.temperature, ' °C')
     })
   }
-  return events.sort((left, right) => new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime()).slice(0, 12)
+  for (const photo of photos.value.slice(0, 6)) {
+    events.push({
+      key: `photo-${photo.id}`,
+      timestamp: photo.timestamp,
+      title: `Фото: ${photoTriggerLabel(photo.trigger)}`,
+      detail: 'MotionCamera',
+      value: photo.distance_cm !== null ? formatNumber(photo.distance_cm, ' см') : '—'
+    })
+  }
+  for (const event of leakEvents.value.slice(0, 6)) {
+    events.push({
+      key: `leak-${event.id}`,
+      timestamp: event.timestamp,
+      title: leakEventLabel(event.event_type),
+      detail: 'WaterLeakSensor',
+      value: event.temperature !== null ? formatNumber(event.temperature, ' °C') : '—'
+    })
+  }
+  for (const cmd of irCommands.value.slice(0, 6)) {
+    events.push({
+      key: `ir-${cmd.id}`,
+      timestamp: cmd.created_at,
+      title: `ИК: ${irCommandLabel(cmd.command)}`,
+      detail: irCommandStatusLabel(cmd.status),
+      value: cmd.temperature !== null ? `${cmd.temperature} °C` : '—'
+    })
+  }
+  return events
+    .sort((left, right) => new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime())
+    .slice(0, 12)
 })
 
 const sensorFilterBadges = computed(() => buildBadges(sensorFilters, sensorFilterFields))
@@ -671,6 +977,7 @@ const impactFilterBadges = computed(() => {
   return badges
 })
 
+// ── Load functions ───────────────────────────────────────────────────────────
 async function loadAll(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -684,10 +991,7 @@ async function loadAll(): Promise<void> {
     await reloadHistory()
     ensureActiveTabVisible()
   } catch (caught) {
-    error.value = getApiRequestErrorMessage(
-      caught,
-      'Не удалось загрузить устройство. Проверьте доступ и UUID.'
-    )
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить устройство. Проверьте доступ и UUID.')
   } finally {
     loading.value = false
   }
@@ -697,7 +1001,11 @@ async function reloadHistory(): Promise<void> {
   historyLoading.value = true
   error.value = ''
   try {
-    await Promise.all([loadImpacts(), loadSensors()])
+    const tasks: Promise<void>[] = [loadImpacts(), loadSensors()]
+    if (isMotionCamera.value) tasks.push(loadPhotos())
+    else if (isWaterLeakSensor.value) tasks.push(loadLeakEvents())
+    else if (isIRController.value) tasks.push(loadIrCommands())
+    await Promise.all(tasks)
     ensureActiveTabVisible()
   } catch (caught) {
     error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить историю устройства.')
@@ -732,6 +1040,68 @@ async function loadSensors(): Promise<void> {
   })
 }
 
+async function loadPhotos(): Promise<void> {
+  photos.value = await api.request<MotionPhotoRead[]>(`/devices/${deviceUuid.value}/photos`, {
+    query: { limit: 50 }
+  })
+}
+
+async function loadLeakEvents(): Promise<void> {
+  leakEvents.value = await api.request<LeakEventRead[]>(`/devices/${deviceUuid.value}/leaks`, {
+    query: { limit: 100 }
+  })
+}
+
+async function loadIrCommands(): Promise<void> {
+  irCommands.value = await api.request<IRCommandRead[]>(`/devices/${deviceUuid.value}/ir/commands`, {
+    query: { limit: 50 }
+  })
+}
+
+async function sendIrCommand(command: string, temperature?: number): Promise<void> {
+  irSendLoading.value = true
+  error.value = ''
+  try {
+    const body: Record<string, unknown> = { command }
+    if (command === 'set_temp' && temperature !== undefined) {
+      body.temperature = temperature
+    }
+    await api.request<IRCommandRead>(`/devices/${deviceUuid.value}/ir/commands`, {
+      method: 'POST',
+      body
+    })
+    await loadIrCommands()
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось отправить ИК команду.')
+  } finally {
+    irSendLoading.value = false
+  }
+}
+
+async function viewPhoto(photo: MotionPhotoRead): Promise<void> {
+  if (photoViewLoading.value === photo.id) return
+  photoViewLoading.value = photo.id
+  error.value = ''
+  try {
+    const blobUrl = await api.fetchBlobUrl(`/devices/${deviceUuid.value}/photos/${photo.id}/file`)
+    const win = window.open('', '_blank')
+    if (win) {
+      win.document.write(`<img src="${blobUrl}" style="max-width:100%;background:#000" alt="photo ${photo.id}" />`)
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
+    } else {
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = photo.image_filename ?? `photo_${photo.id}.jpg`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 3_000)
+    }
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить фото.')
+  } finally {
+    photoViewLoading.value = null
+  }
+}
+
 async function saveConfig(payload: JsonObject): Promise<void> {
   savingConfig.value = true
   error.value = ''
@@ -741,10 +1111,7 @@ async function saveConfig(payload: JsonObject): Promise<void> {
       body: payload
     })
     if (detail.value) {
-      detail.value = {
-        ...detail.value,
-        configuration: config.value.configuration
-      }
+      detail.value = { ...detail.value, configuration: config.value.configuration }
     }
   } catch (caught) {
     error.value = getApiRequestErrorMessage(caught, 'Не удалось сохранить конфигурацию.')
@@ -753,6 +1120,7 @@ async function saveConfig(payload: JsonObject): Promise<void> {
   }
 }
 
+// ── Time / filter helpers ────────────────────────────────────────────────────
 function applyPreset(preset: TimePreset): void {
   timePreset.value = preset
   const range = resolvePresetRange(preset)
@@ -803,6 +1171,46 @@ function prevSensorPage(): void {
   void reloadHistory()
 }
 
+// ── Label helpers ────────────────────────────────────────────────────────────
+function leakEventLabel(eventType: string): string {
+  const labels: Record<string, string> = {
+    temp_high: 'Перегрев',
+    temp_low: 'Переохлаждение',
+    leak: 'Протечка',
+    pressure_high: 'Давление выше нормы',
+    pressure_low: 'Давление ниже нормы'
+  }
+  return labels[eventType] ?? eventType
+}
+
+function leakEventTone(eventType: string): 'red' | 'yellow' | 'slate' {
+  if (eventType === 'leak') return 'red'
+  if (eventType === 'temp_high' || eventType === 'pressure_high') return 'yellow'
+  return 'slate'
+}
+
+function irCommandLabel(command: string): string {
+  const labels: Record<string, string> = { on: 'Включить', off: 'Выключить', set_temp: 'Установить температуру' }
+  return labels[command] ?? command
+}
+
+function irCommandStatusLabel(status: string): string {
+  const labels: Record<string, string> = { pending: 'ожидает', delivered: 'доставлено', cancelled: 'отменено' }
+  return labels[status] ?? status
+}
+
+function irCommandStatusTone(status: string): 'green' | 'yellow' | 'slate' {
+  if (status === 'delivered') return 'green'
+  if (status === 'pending') return 'yellow'
+  return 'slate'
+}
+
+function photoTriggerLabel(trigger: string): string {
+  const labels: Record<string, string> = { motion: 'движение', alarm: 'тревога', manual: 'вручную' }
+  return labels[trigger] ?? trigger
+}
+
+// ── Chart helpers ────────────────────────────────────────────────────────────
 function buildPoints<T>(
   rows: T[],
   getTimestamp: (row: T) => string,
@@ -814,19 +1222,13 @@ function buildPoints<T>(
       const value = toNumericValue(getValue(row))
       return value === null
         ? null
-        : {
-            timestamp: getTimestamp(row),
-            value,
-            severity: getSeverity?.(row)
-          }
+        : { timestamp: getTimestamp(row), value, severity: getSeverity?.(row) }
     })
     .filter((point): point is ChartPoint => point !== null)
 }
 
 function toNumericValue(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined || value === '') {
-    return null
-  }
+  if (value === null || value === undefined || value === '') return null
   const numeric = Number(value)
   return Number.isFinite(numeric) ? numeric : null
 }
@@ -835,9 +1237,7 @@ function buildBadges(
   form: Partial<Record<string, string>>,
   fields: Array<{ key: string; label: string }>
 ): string[] {
-  return fields
-    .filter((field) => form[field.key])
-    .map((field) => `${field.label}: ${form[field.key]}`)
+  return fields.filter((field) => form[field.key]).map((field) => `${field.label}: ${form[field.key]}`)
 }
 
 function ensureActiveTabVisible(): void {

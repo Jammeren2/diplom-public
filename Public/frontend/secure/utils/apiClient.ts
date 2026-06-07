@@ -123,6 +123,22 @@ export class ApiClient {
     return envelope.data as T
   }
 
+  async fetchBlobUrl(path: string): Promise<string> {
+    if (this.shouldRefreshBeforeRequest()) {
+      await this.refresh()
+    }
+    const requestUrl = this.safeBuildUrl(path, {})
+    const response = await this.safeFetch(requestUrl, {
+      method: 'GET',
+      headers: this.buildHeaders(true, undefined)
+    })
+    if (!response.ok) {
+      throw new ApiRequestError(`Загрузка файла не удалась: ${response.statusText}`, response.status)
+    }
+    const blob = await response.blob()
+    return URL.createObjectURL(blob)
+  }
+
   async refresh(): Promise<boolean> {
     if (this.refreshPromise) {
       return this.refreshPromise
