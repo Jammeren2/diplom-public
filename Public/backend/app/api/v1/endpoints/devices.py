@@ -24,7 +24,16 @@ from app.schemas.device import (
     DeviceRegisterRequest,
     DeviceTokenResponse,
 )
-from app.schemas.telemetry import ImpactEventRead, ImpactHistoryResponse, SensorDataRead, SensorHistoryResponse
+from app.schemas.telemetry import (
+    ImpactEventRead,
+    ImpactHistoryResponse,
+    LeakEventRead,
+    LeakHistoryResponse,
+    MotionPhotoRead,
+    PhotoHistoryResponse,
+    SensorDataRead,
+    SensorHistoryResponse,
+)
 from app.services.devices import device_service
 from app.utils.responses import api_response
 
@@ -262,6 +271,70 @@ async def list_filtered_device_sensor_data(
         max_rssi=max_rssi,
     )
     return api_response("ok", "Filtered sensor history loaded", result.model_dump())
+
+
+@router.get(
+    "/{device_uuid}/history/leaks",
+    response_model=ApiResponse[LeakHistoryResponse],
+    summary="List leak/temperature alarm history with dashboard filters",
+)
+async def list_filtered_leak_events(
+    device_uuid: UUID,
+    start_at: datetime | None = Query(None, description="Inclusive start timestamp"),
+    end_at: datetime | None = Query(None, description="Inclusive end timestamp"),
+    limit: int = Query(1000, ge=1, le=1000, description="Maximum number of records to return"),
+    offset: int = Query(0, ge=0, description="Records to skip after filtering"),
+    order: Literal["asc", "desc"] = Query("desc", description="Timestamp ordering"),
+    event_type: Literal["temp_high", "temp_low", "leak", "pressure_high", "pressure_low"] | None = Query(
+        None, description="Filter by alarm event type"
+    ),
+    session: AsyncSession = Depends(get_db_session),
+    current_user=Depends(get_current_user),
+) -> dict:
+    _ensure_date_range(start_at, end_at)
+    result = await device_service.list_filtered_leak_history(
+        session,
+        current_user,
+        device_uuid,
+        start_at=start_at,
+        end_at=end_at,
+        limit=limit,
+        offset=offset,
+        order=order,
+        event_type=event_type,
+    )
+    return api_response("ok", "Filtered leak history loaded", result.model_dump())
+
+
+@router.get(
+    "/{device_uuid}/history/photos",
+    response_model=ApiResponse[PhotoHistoryResponse],
+    summary="List motion-camera photo history with dashboard filters",
+)
+async def list_filtered_motion_photos(
+    device_uuid: UUID,
+    start_at: datetime | None = Query(None, description="Inclusive start timestamp"),
+    end_at: datetime | None = Query(None, description="Inclusive end timestamp"),
+    limit: int = Query(1000, ge=1, le=1000, description="Maximum number of records to return"),
+    offset: int = Query(0, ge=0, description="Records to skip after filtering"),
+    order: Literal["asc", "desc"] = Query("desc", description="Timestamp ordering"),
+    trigger: Literal["motion", "alarm", "manual"] | None = Query(None, description="Filter by capture trigger"),
+    session: AsyncSession = Depends(get_db_session),
+    current_user=Depends(get_current_user),
+) -> dict:
+    _ensure_date_range(start_at, end_at)
+    result = await device_service.list_filtered_photo_history(
+        session,
+        current_user,
+        device_uuid,
+        start_at=start_at,
+        end_at=end_at,
+        limit=limit,
+        offset=offset,
+        order=order,
+        trigger=trigger,
+    )
+    return api_response("ok", "Filtered photo history loaded", result.model_dump())
 
 
 def _ensure_date_range(start_at: datetime | None, end_at: datetime | None) -> None:

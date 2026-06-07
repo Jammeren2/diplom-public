@@ -13,7 +13,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base, utcnow
 
 if TYPE_CHECKING:
-    from app.models.history import AirSensorData, ImpactEvent
+    from app.models.control import IRCommand
+    from app.models.history import AirSensorData, ImpactEvent, LeakEvent, MotionPhoto
     from app.models.user import User
 
 
@@ -81,6 +82,18 @@ class Device(Base):
         cascade="all, delete-orphan",
     )
     impact_events: Mapped[list["ImpactEvent"]] = relationship(
+        back_populates="device",
+        cascade="all, delete-orphan",
+    )
+    motion_photos: Mapped[list["MotionPhoto"]] = relationship(
+        back_populates="device",
+        cascade="all, delete-orphan",
+    )
+    leak_events: Mapped[list["LeakEvent"]] = relationship(
+        back_populates="device",
+        cascade="all, delete-orphan",
+    )
+    ir_commands: Mapped[list["IRCommand"]] = relationship(
         back_populates="device",
         cascade="all, delete-orphan",
     )

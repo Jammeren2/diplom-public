@@ -46,6 +46,11 @@ class Settings:
         os.getenv("DEVICE_ACCESS_TOKEN_EXPIRE_MINUTES"),
         default=30,
     )
+    photo_storage_dir: str = os.getenv(
+        "PHOTO_STORAGE_DIR",
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "storage", "photos"),
+    )
+    max_photo_bytes: int = _as_int(os.getenv("MAX_PHOTO_BYTES"), default=8 * 1024 * 1024)
 
 
 settings = Settings()

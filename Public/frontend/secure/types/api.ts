@@ -109,9 +109,49 @@ export interface HistoryResponse<T> {
 
 export type ImpactHistoryResponse = HistoryResponse<ImpactEventRead>
 export type SensorHistoryResponse = HistoryResponse<SensorDataRead>
+export type LeakHistoryResponse = HistoryResponse<LeakEventRead>
+export type PhotoHistoryResponse = HistoryResponse<MotionPhotoRead>
 
 export interface DeviceDetail extends DeviceListItem {
   registration_payload: JsonObject
   recent_impacts: ImpactEventRead[]
   recent_sensor_data: SensorDataRead[]
+  recent_photos: MotionPhotoRead[]
+  recent_leak_events: LeakEventRead[]
+}
+
+export interface MotionPhotoRead {
+  id: number
+  device_uuid: string
+  timestamp: string
+  trigger: string
+  distance_cm: string | number | null
+  baseline_cm: string | number | null
+  image_filename: string | null
+  image_mime_type: string | null
+  image_size_bytes: number | null
+  stored_on_sd: boolean
+  payload: JsonObject
+}
+
+export interface LeakEventRead {
+  id: number
+  device_uuid: string
+  timestamp: string
+  event_type: string
+  temperature: string | number | null
+  humidity: string | number | null
+  pressure: string | number | null
+  adc_value: number | null
+  payload: JsonObject
+}
+
+export interface IRCommandRead {
+  id: number
+  device_uuid: string
+  command: string
+  temperature: number | null
+  status: string
+  created_at: string
+  delivered_at: string | null
 }

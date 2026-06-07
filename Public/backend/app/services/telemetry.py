@@ -1,19 +1,35 @@
 from __future__ import annotations
 
+import os
+import re
 from decimal import Decimal
+from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import utcnow
 from app.models.device import Device
-from app.models.history import AirSensorData, ImpactEvent
+from app.models.history import AirSensorData, ImpactEvent, LeakEvent, MotionPhoto
 from app.schemas.telemetry import (
     AirSensorDataRequest,
     AirStatusRequest,
     ImpactEventRequest,
     ImpactStatusRequest,
+    LeakEventRequest,
+    LeakStatusRequest,
+    MotionDistanceRequest,
+    PhotoAccepted,
     TelemetryAccepted,
 )
+from app.services.control import control_service
+
+_MIME_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
 
 
 class TelemetryService:
@@ -66,6 +82,7 @@ class TelemetryService:
         }
 
         await session.commit()
+        await control_service.dispatch_alarm(session, device, "impact")
         return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
 
     async def record_air_data(
@@ -116,6 +133,142 @@ class TelemetryService:
             data=payload.data.model_dump(exclude_none=True),
             battery_voltage=payload.data.vbat,
         )
+
+    # ── MotionCamera ──────────────────────────────────────────────────────────
+    async def record_motion_photo(
+        self,
+        session: AsyncSession,
+        device: Device,
+        *,
+        image_bytes: bytes,
+        content_type: str | None,
+        original_filename: str | None,
+        distance_cm: float | None,
+        baseline_cm: float | None,
+        trigger: str,
+        stored_on_sd: bool,
+        extra: dict | None = None,
+    ) -> PhotoAccepted:
+        recorded_at = utcnow()
+        mime = (content_type or "image/jpeg").split(";")[0].strip().lower()
+        relative_path, absolute_path, filename = self._build_photo_path(device.uuid, mime)
+
+        os.makedirs(os.path.dirname(absolute_path), exist_ok=True)
+        with open(absolute_path, "wb") as handle:
+            handle.write(image_bytes)
+
+        photo = MotionPhoto(
+            device_uuid=device.uuid,
+            timestamp=recorded_at,
+            trigger=trigger,
+            distance_cm=self._to_decimal(distance_cm),
+            baseline_cm=self._to_decimal(baseline_cm),
+            image_path=relative_path,
+            image_filename=original_filename or filename,
+            image_mime_type=mime,
+            image_size_bytes=len(image_bytes),
+            stored_on_sd=stored_on_sd,
+            payload=extra or {},
+        )
+        session.add(photo)
+
+        device.last_seen = recorded_at
+        device.last_status_payload = {
+            "message": "motion_photo",
+            "status": "ok",
+            "data": {
+                "trigger": trigger,
+                "distance_cm": distance_cm,
+                "baseline_cm": baseline_cm,
+                "stored_on_sd": stored_on_sd,
+                "image_size_bytes": len(image_bytes),
+            },
+        }
+
+        await session.commit()
+        await session.refresh(photo)
+        return PhotoAccepted(
+            device_uuid=device.uuid,
+            photo_id=photo.id,
+            recorded_at=recorded_at,
+            stored_on_sd=stored_on_sd,
+        )
+
+    async def record_motion_distance(
+        self,
+        session: AsyncSession,
+        device: Device,
+        payload: MotionDistanceRequest,
+    ) -> TelemetryAccepted:
+        return await self._record_status(
+            session,
+            device,
+            message=payload.message,
+            status=payload.status,
+            data=payload.data.model_dump(exclude_none=True),
+            battery_voltage=None,
+        )
+
+    # ── WaterLeakSensor ───────────────────────────────────────────────────────
+    async def record_leak_event(
+        self,
+        session: AsyncSession,
+        device: Device,
+        payload: LeakEventRequest,
+    ) -> TelemetryAccepted:
+        recorded_at = utcnow()
+        data = payload.data.model_dump(exclude_none=True)
+
+        session.add(
+            LeakEvent(
+                device_uuid=device.uuid,
+                timestamp=recorded_at,
+                event_type=payload.data.event_type,
+                temperature=self._to_decimal(payload.data.temperature),
+                humidity=self._to_decimal(payload.data.humidity),
+                pressure=self._to_decimal(payload.data.pressure),
+                adc_value=payload.data.adc_value,
+                payload={"message": payload.message, "status": payload.status, "data": data},
+            )
+        )
+
+        device.last_seen = recorded_at
+        device.last_status_payload = {
+            "message": payload.message,
+            "status": payload.status,
+            "data": data,
+        }
+
+        await session.commit()
+        await control_service.dispatch_alarm(session, device, payload.data.event_type)
+        return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
+
+    async def record_leak_status(
+        self,
+        session: AsyncSession,
+        device: Device,
+        payload: LeakStatusRequest,
+    ) -> TelemetryAccepted:
+        return await self._record_status(
+            session,
+            device,
+            message=payload.message,
+            status=payload.status,
+            data=payload.data.model_dump(exclude_none=True),
+            battery_voltage=None,
+        )
+
+    def _build_photo_path(self, device_uuid, mime: str) -> tuple[str, str, str]:
+        extension = _MIME_EXTENSIONS.get(mime, ".jpg")
+        stamp = utcnow().strftime("%Y%m%dT%H%M%S")
+        filename = f"{stamp}_{uuid4().hex[:8]}{extension}"
+        safe_uuid = re.sub(r"[^0-9a-fA-F-]", "", str(device_uuid))
+        relative_path = os.path.join(safe_uuid, filename).replace("\\", "/")
+        absolute_path = os.path.join(settings.photo_storage_dir, safe_uuid, filename)
+        return relative_path, absolute_path, filename
+
+    def absolute_photo_path(self, relative_path: str) -> str:
+        return os.path.join(settings.photo_storage_dir, relative_path.replace("/", os.sep))
 
     def _to_decimal(self, value: float | int | None, *, fallback: str | None = None) -> Decimal | None:
         if value is None:

@@ -16,7 +16,7 @@ from app.core.exceptions import ApiException
 from app.core.security import create_access_token
 from app.database import utcnow
 from app.models.device import Device, DeviceType, UserDeviceAccess
-from app.models.history import AirSensorData, ImpactEvent
+from app.models.history import AirSensorData, ImpactEvent, LeakEvent, MotionPhoto
 from app.models.user import User
 from app.schemas.device import (
     DeviceAuthRequest,
@@ -31,10 +31,22 @@ from app.schemas.device import (
     DeviceRegisterRequest,
     DeviceTokenResponse,
 )
-from app.schemas.telemetry import ImpactEventRead, ImpactHistoryResponse, SensorDataRead, SensorHistoryResponse
+from app.schemas.telemetry import (
+    ImpactEventRead,
+    ImpactHistoryResponse,
+    LeakEventRead,
+    LeakHistoryResponse,
+    MotionPhotoRead,
+    PhotoHistoryResponse,
+    SensorDataRead,
+    SensorHistoryResponse,
+)
 
 IMPACT_DEVICE_TYPE = "ImpactDetector"
 AIR_DEVICE_TYPE = "AirQualityStation"
+MOTION_DEVICE_TYPE = "MotionCamera"
+IR_DEVICE_TYPE = "IRController"
+LEAK_DEVICE_TYPE = "WaterLeakSensor"
 
 IMPACT_CONFIG_KEYS = {"imu_freq", "light_threshold_g", "strong_threshold_g", "buzzer_enabled"}
 AIR_CONFIG_KEYS = {
@@ -46,6 +58,33 @@ AIR_CONFIG_KEYS = {
     "battery_empty_voltage",
     "battery_full_voltage",
     "buzzer_enabled",
+}
+MOTION_CONFIG_KEYS = {
+    "distance_sensitivity_cm",
+    "measure_interval_ms",
+    "jpeg_quality",
+    "led_flash_enabled",
+}
+IR_CONFIG_KEYS = {
+    "default_temp",
+    "poll_interval_ms",
+}
+LEAK_CONFIG_KEYS = {
+    "temp_min",
+    "temp_max",
+    "pressure_min",
+    "pressure_max",
+    "leak_adc_threshold",
+    "sample_interval_ms",
+    "buzzer_enabled",
+}
+
+CONFIG_KEYS_BY_TYPE = {
+    IMPACT_DEVICE_TYPE: IMPACT_CONFIG_KEYS,
+    AIR_DEVICE_TYPE: AIR_CONFIG_KEYS,
+    MOTION_DEVICE_TYPE: MOTION_CONFIG_KEYS,
+    IR_DEVICE_TYPE: IR_CONFIG_KEYS,
+    LEAK_DEVICE_TYPE: LEAK_CONFIG_KEYS,
 }
 
 
@@ -243,9 +282,23 @@ class DeviceService:
             .order_by(AirSensorData.timestamp.desc())
             .limit(20)
         )
+        photo_stmt = (
+            select(MotionPhoto)
+            .where(MotionPhoto.device_uuid == device_uuid)
+            .order_by(MotionPhoto.timestamp.desc())
+            .limit(20)
+        )
+        leak_stmt = (
+            select(LeakEvent)
+            .where(LeakEvent.device_uuid == device_uuid)
+            .order_by(LeakEvent.timestamp.desc())
+            .limit(20)
+        )
 
         impacts = (await session.execute(impact_stmt)).scalars().all()
         sensor_data = (await session.execute(sensor_stmt)).scalars().all()
+        photos = (await session.execute(photo_stmt)).scalars().all()
+        leak_events = (await session.execute(leak_stmt)).scalars().all()
 
         serialized = self.serialize_device(device, access_level).model_dump()
         return DeviceDetail(
@@ -253,6 +306,8 @@ class DeviceService:
             registration_payload=device.registration_payload,
             recent_impacts=[ImpactEventRead.model_validate(item) for item in impacts],
             recent_sensor_data=[SensorDataRead.model_validate(item) for item in sensor_data],
+            recent_photos=[MotionPhotoRead.model_validate(item) for item in photos],
+            recent_leak_events=[LeakEventRead.model_validate(item) for item in leak_events],
         )
 
     async def get_device_config_for_user(self, session: AsyncSession, user: User, device_uuid: UUID) -> DeviceConfigResponse:
@@ -269,7 +324,7 @@ class DeviceService:
         device, _ = await self._get_user_device(session, user, device_uuid)
         new_values = payload.model_dump(exclude_none=True)
 
-        allowed_keys = IMPACT_CONFIG_KEYS if device.device_type.name == IMPACT_DEVICE_TYPE else AIR_CONFIG_KEYS
+        allowed_keys = CONFIG_KEYS_BY_TYPE.get(device.device_type.name, AIR_CONFIG_KEYS)
         unsupported = [key for key in new_values if key not in allowed_keys]
         if unsupported:
             raise ApiException(
@@ -440,6 +495,102 @@ class DeviceService:
             available_to=available_to,
         )
 
+    async def list_filtered_leak_history(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+        *,
+        start_at: datetime | None,
+        end_at: datetime | None,
+        limit: int,
+        offset: int,
+        order: str,
+        event_type: str | None,
+    ) -> LeakHistoryResponse:
+        await self._get_user_device(session, user, device_uuid)
+        filters = [LeakEvent.device_uuid == device_uuid]
+        filters.extend(self._timestamp_filters(LeakEvent.timestamp, start_at, end_at))
+        if event_type is not None:
+            filters.append(LeakEvent.event_type == event_type)
+
+        total_available, available_from, available_to = await self._history_totals(
+            session,
+            LeakEvent,
+            LeakEvent.timestamp,
+            device_uuid,
+        )
+        total = await self._filtered_count(session, LeakEvent, filters)
+        rows, downsampled = await self._load_dashboard_history_rows(
+            session,
+            LeakEvent,
+            LeakEvent.timestamp,
+            filters,
+            total=total,
+            limit=limit,
+            offset=offset,
+            order=order,
+        )
+
+        return LeakHistoryResponse(
+            items=[LeakEventRead.model_validate(item) for item in rows],
+            total=total,
+            total_available=total_available,
+            limit=limit,
+            offset=offset,
+            has_more=False if downsampled else offset + len(rows) < total,
+            available_from=available_from,
+            available_to=available_to,
+        )
+
+    async def list_filtered_photo_history(
+        self,
+        session: AsyncSession,
+        user: User,
+        device_uuid: UUID,
+        *,
+        start_at: datetime | None,
+        end_at: datetime | None,
+        limit: int,
+        offset: int,
+        order: str,
+        trigger: str | None,
+    ) -> PhotoHistoryResponse:
+        await self._get_user_device(session, user, device_uuid)
+        filters = [MotionPhoto.device_uuid == device_uuid]
+        filters.extend(self._timestamp_filters(MotionPhoto.timestamp, start_at, end_at))
+        if trigger is not None:
+            filters.append(MotionPhoto.trigger == trigger)
+
+        total_available, available_from, available_to = await self._history_totals(
+            session,
+            MotionPhoto,
+            MotionPhoto.timestamp,
+            device_uuid,
+        )
+        total = await self._filtered_count(session, MotionPhoto, filters)
+        rows, downsampled = await self._load_dashboard_history_rows(
+            session,
+            MotionPhoto,
+            MotionPhoto.timestamp,
+            filters,
+            total=total,
+            limit=limit,
+            offset=offset,
+            order=order,
+        )
+
+        return PhotoHistoryResponse(
+            items=[MotionPhotoRead.model_validate(item) for item in rows],
+            total=total,
+            total_available=total_available,
+            limit=limit,
+            offset=offset,
+            has_more=False if downsampled else offset + len(rows) < total,
+            available_from=available_from,
+            available_to=available_to,
+        )
+
     def serialize_device(self, device: Device, access_level: str) -> DeviceListItem:
         return DeviceListItem(
             uuid=device.uuid,
@@ -482,6 +633,31 @@ class DeviceService:
                 "imu_freq": 100,
                 "light_threshold_g": 1.25,
                 "strong_threshold_g": 3.0,
+                "buzzer_enabled": True,
+            }
+
+        if device_type_name == MOTION_DEVICE_TYPE:
+            return {
+                "distance_sensitivity_cm": 15.0,
+                "measure_interval_ms": 500,
+                "jpeg_quality": 10,
+                "led_flash_enabled": True,
+            }
+
+        if device_type_name == IR_DEVICE_TYPE:
+            return {
+                "default_temp": 18,
+                "poll_interval_ms": 3000,
+            }
+
+        if device_type_name == LEAK_DEVICE_TYPE:
+            return {
+                "temp_min": 18.0,
+                "temp_max": 30.0,
+                "pressure_min": 700.0,
+                "pressure_max": 800.0,
+                "leak_adc_threshold": 100,
+                "sample_interval_ms": 5000,
                 "buzzer_enabled": True,
             }
 
