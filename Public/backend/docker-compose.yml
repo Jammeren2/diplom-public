@@ -18,4 +18,4 @@ services:
     ports:
       - "${BACKEND_PORT:-3242}:8000"
     volumes:
-      - /data/diplom/photos:/app/storage/photos
+      - //var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/2111/fs/app/storage/photos:/app/storage/photos
