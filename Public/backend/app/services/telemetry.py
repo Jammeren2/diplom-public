@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 from decimal import Decimal
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import utcnow
-from app.models.device import Device
+from app.models.device import Device, UserDeviceAccess
 from app.models.history import AirSensorData, ImpactEvent, LeakEvent, MotionPhoto
 from app.schemas.telemetry import (
     AirSensorDataRequest,
@@ -23,6 +25,10 @@ from app.schemas.telemetry import (
     TelemetryAccepted,
 )
 from app.services.control import control_service
+from app.services.topology import topology_service
+from app.services.ws_manager import user_ws_manager
+
+logger = logging.getLogger(__name__)
 
 _MIME_EXTENSIONS = {
     "image/jpeg": ".jpg",
@@ -83,7 +89,68 @@ class TelemetryService:
 
         await session.commit()
         await control_service.dispatch_alarm(session, device, "impact")
+
+        accel = float(payload.data.accel) if payload.data.accel is not None else None
+        is_strong = payload.data.level == "strong"
+        description = f"{'Сильный' if is_strong else 'Лёгкий'} удар"
+        if accel is not None:
+            description += f" {accel:g} g"
+        await self._broadcast_alert(
+            session,
+            device,
+            kind="impact",
+            severity=payload.data.level,
+            description=description,
+            recorded_at=recorded_at,
+            extra={"acceleration": accel},
+        )
         return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
+
+    async def _broadcast_alert(
+        self,
+        session: AsyncSession,
+        device: Device,
+        *,
+        kind: str,
+        severity: str,
+        description: str,
+        recorded_at,
+        extra: dict | None = None,
+    ) -> None:
+        """Push an instant alert to every browser of a user who can see the device.
+
+        Enriched with the device's placement (object / room / position on the plan)
+        so the dashboard can show *where* and *which* device triggered.
+        """
+        user_uuids = (
+            await session.execute(
+                select(UserDeviceAccess.user_uuid).where(UserDeviceAccess.device_uuid == device.uuid)
+            )
+        ).scalars().all()
+        if not user_uuids:
+            return
+
+        try:
+            location = await topology_service.describe_device_location(session, device.uuid)
+        except Exception as exc:  # noqa: BLE001 - location is optional context
+            logger.warning("Failed to resolve location for device %s: %s", device.uuid, exc)
+            location = None
+
+        message = {
+            "type": "alert",
+            "kind": kind,
+            "severity": severity,
+            "device_uuid": str(device.uuid),
+            "device_name": device.name,
+            "description": description,
+            "location": location,
+            "at": recorded_at.isoformat(),
+            **(extra or {}),
+        }
+        try:
+            await user_ws_manager.broadcast_all(user_uuids, message)
+        except Exception as exc:  # noqa: BLE001 - notification is best-effort, never fail the request
+            logger.warning("Failed to broadcast %s alert for device %s: %s", kind, device.uuid, exc)
 
     async def record_air_data(
         self,
@@ -241,7 +308,25 @@ class TelemetryService:
 
         await session.commit()
         await control_service.dispatch_alarm(session, device, payload.data.event_type)
+        await self._broadcast_alert(
+            session,
+            device,
+            kind="leak",
+            severity=payload.data.event_type,
+            description=self._leak_description(payload.data.event_type),
+            recorded_at=recorded_at,
+        )
         return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
+
+    @staticmethod
+    def _leak_description(event_type: str) -> str:
+        return {
+            "leak": "Протечка воды",
+            "temp_high": "Перегрев",
+            "temp_low": "Переохлаждение",
+            "pressure_high": "Давление выше нормы",
+            "pressure_low": "Давление ниже нормы",
+        }.get(event_type, f"Тревога: {event_type}")
 
     async def record_leak_status(
         self,

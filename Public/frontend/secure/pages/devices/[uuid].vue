@@ -747,6 +747,7 @@ const route = useRoute()
 const api = useApiClient()
 const deviceUuid = computed(() => String(route.params.uuid))
 const defaultRange = resolvePresetRange('24h')
+const DEVICE_POLL_MS = 10_000
 
 const detail = ref<DeviceDetail | null>(null)
 const config = ref<DeviceConfigResponse | null>(null)
@@ -1070,6 +1071,30 @@ async function reloadHistory(): Promise<void> {
   }
 }
 
+const liveRefreshing = ref(false)
+
+// Silent background refresh: re-pull the live header (metrics, last_seen, status)
+// and the history for the current filters/period, without spinners or wiping the
+// last good data on a transient error. Skipped while a user-initiated load runs.
+async function refreshLive(): Promise<void> {
+  if (liveRefreshing.value || loading.value || historyLoading.value || !deviceUuid.value) {
+    return
+  }
+  liveRefreshing.value = true
+  try {
+    detail.value = await api.request<DeviceDetail>(`/devices/${deviceUuid.value}`)
+    const tasks: Promise<void>[] = [loadImpacts(), loadSensors()]
+    if (isMotionCamera.value) tasks.push(loadPhotos())
+    else if (isWaterLeakSensor.value) tasks.push(loadLeakEvents())
+    else if (isIRController.value) tasks.push(loadIrCommands())
+    await Promise.all(tasks)
+  } catch {
+    // Background refresh keeps the last good data on transient errors.
+  } finally {
+    liveRefreshing.value = false
+  }
+}
+
 async function loadImpacts(): Promise<void> {
   impactHistory.value = await api.request<ImpactHistoryResponse>(`/devices/${deviceUuid.value}/history/impacts`, {
     query: buildHistoryQuery({
@@ -1343,6 +1368,18 @@ function ensureActiveTabVisible(): void {
 }
 
 watch(tabs, ensureActiveTabVisible)
+
+const notifications = useUserNotifications()
+
+// Instant refresh when an impact for *this* device arrives over the websocket,
+// plus a steady silent poll so all panels stay live without manual refresh.
+watch(notifications.lastEvent, (event) => {
+  if (event && event.device_uuid === deviceUuid.value) {
+    void refreshLive()
+  }
+})
+
+usePolling(refreshLive, DEVICE_POLL_MS)
 
 onMounted(() => {
   void loadAll()

@@ -1,0 +1,591 @@
+<template>
+  <div class="space-y-6">
+    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+      <div>
+        <NuxtLink class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white" to="/objects">
+          <ArrowLeft class="h-4 w-4" />
+          К объектам
+        </NuxtLink>
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <h1 class="text-3xl font-semibold text-white">{{ detail?.name ?? 'Объект' }}</h1>
+          <StatusPill v-if="detail" :tone="detail.is_owner ? 'green' : 'purple'">
+            {{ detail.is_owner ? 'владелец' : `доступ от ${detail.owner_username ?? '—'}` }}
+          </StatusPill>
+        </div>
+        <p v-if="detail?.description" class="mt-1 max-w-2xl text-sm text-slate-400">{{ detail.description }}</p>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <button v-if="detail?.is_owner" class="btn-danger" type="button" :disabled="busy" @click="deleteObject">
+          <Trash2 class="h-4 w-4" />
+          Удалить объект
+        </button>
+        <button class="btn-primary" type="button" :disabled="loading" @click="reloadAll">
+          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
+          Обновить
+        </button>
+      </div>
+    </div>
+
+    <div v-if="error" class="rounded-md border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+      {{ error }}
+    </div>
+
+    <section v-if="loading && !detail" class="panel p-6 text-sm text-slate-400">Загрузка объекта...</section>
+
+    <template v-else-if="detail">
+      <div class="grid gap-6 xl:grid-cols-[280px_1fr]">
+        <!-- Rooms sidebar -->
+        <section class="panel p-4">
+          <div class="mb-3 flex items-center justify-between">
+            <p class="label">Помещения</p>
+            <span class="text-xs text-slate-500">{{ detail.rooms.length }}</span>
+          </div>
+          <div v-if="!detail.rooms.length" class="rounded-md border border-white/10 bg-white/[0.02] p-3 text-sm text-slate-400">
+            Помещений пока нет.
+          </div>
+          <div class="space-y-1">
+            <button
+              v-for="room in detail.rooms"
+              :key="room.uuid"
+              class="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition"
+              :class="room.uuid === selectedRoomUuid ? 'bg-brand/15 text-brand' : 'text-slate-300 hover:bg-white/5'"
+              type="button"
+              @click="selectRoom(room.uuid)"
+            >
+              <span class="inline-flex items-center gap-2 truncate">
+                <DoorOpen class="h-4 w-4 shrink-0" />
+                {{ room.name }}
+              </span>
+              <span class="rounded-full bg-white/10 px-1.5 text-xs text-slate-300">{{ room.placements.length }}</span>
+            </button>
+          </div>
+
+          <form v-if="detail.is_owner" class="mt-4 flex gap-2" @submit.prevent="createRoom">
+            <input v-model.trim="newRoomName" class="field" placeholder="Новое помещение" type="text" />
+            <button class="btn-primary px-3" type="submit" :disabled="creatingRoom || !newRoomName">
+              <Plus class="h-4 w-4" />
+            </button>
+          </form>
+        </section>
+
+        <!-- Plan editor -->
+        <section class="panel p-4">
+          <div v-if="!selectedRoom" class="p-6 text-sm text-slate-400">
+            Выберите помещение слева{{ detail.is_owner ? ' или создайте новое' : '' }}.
+          </div>
+
+          <template v-else>
+            <div class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div class="flex items-center gap-2">
+                <h2 class="text-xl font-semibold text-white">{{ selectedRoom.name }}</h2>
+                <template v-if="detail.is_owner">
+                  <button class="rounded p-1 text-slate-400 hover:text-white" type="button" title="Переименовать" @click="renameRoom">
+                    <Pencil class="h-4 w-4" />
+                  </button>
+                  <button class="rounded p-1 text-slate-400 hover:text-red-300" type="button" title="Удалить помещение" @click="deleteRoom">
+                    <Trash2 class="h-4 w-4" />
+                  </button>
+                </template>
+              </div>
+
+              <div v-if="detail.is_owner" class="flex flex-wrap items-center gap-2">
+                <label class="btn-secondary cursor-pointer px-3 py-1.5 text-xs">
+                  <Upload class="h-3.5 w-3.5" />
+                  {{ selectedRoom.has_plan ? 'Сменить план' : 'Загрузить план' }}
+                  <input class="hidden" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" @change="onPlanFile" />
+                </label>
+              </div>
+            </div>
+
+            <!-- Placement toolbar -->
+            <div v-if="detail.is_owner" class="mb-3 flex flex-wrap items-end gap-2">
+              <label class="space-y-1">
+                <span class="label">Добавить устройство</span>
+                <select v-model="deviceToPlace" class="field py-1.5 text-sm">
+                  <option value="">— выберите устройство —</option>
+                  <option v-for="device in placeableDevices" :key="device.uuid" :value="device.uuid">
+                    {{ device.name }} ({{ device.device_type }}){{ placedHint(device) }}
+                  </option>
+                </select>
+              </label>
+              <button
+                class="btn-primary px-3 py-1.5 text-xs"
+                type="button"
+                :class="{ 'ring-2 ring-brand': placing }"
+                :disabled="!deviceToPlace"
+                @click="placing = !placing"
+              >
+                <Crosshair class="h-3.5 w-3.5" />
+                {{ placing ? 'Кликните на плане…' : 'Поставить на план' }}
+              </button>
+            </div>
+
+            <!-- Plan canvas -->
+            <div
+              ref="planEl"
+              class="relative overflow-hidden rounded-lg border border-white/10 bg-[#0d1117] select-none"
+              :class="{ 'cursor-crosshair': placing }"
+              @click="onPlanClick"
+            >
+              <img
+                v-if="planUrl"
+                :src="planUrl"
+                class="block w-full select-none"
+                draggable="false"
+                alt="План помещения"
+              />
+              <div v-else class="plan-grid" style="aspect-ratio: 16 / 9"></div>
+
+              <button
+                v-for="pin in selectedRoom.placements"
+                :key="pin.uuid"
+                class="absolute z-10 -translate-x-1/2 -translate-y-1/2"
+                :style="pinStyle(pin)"
+                type="button"
+                :title="pinTitle(pin)"
+                @pointerdown="onPinPointerDown(pin, $event)"
+                @click.stop
+              >
+                <span
+                  class="grid h-7 w-7 place-items-center rounded-full border-2 text-white shadow-lg transition"
+                  :class="pinClasses(pin)"
+                >
+                  <component :is="pinIcon(pin)" class="h-3.5 w-3.5" />
+                </span>
+                <span class="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
+                  {{ pin.device_name }}<template v-if="pin.label"> · {{ pin.label }}</template>
+                </span>
+              </button>
+            </div>
+
+            <p class="mt-2 text-xs text-slate-500">
+              <template v-if="detail.is_owner">Перетащите маркер, чтобы изменить позицию. </template>
+              Маркеры показывают расположение устройств; сработавшее устройство подсвечивается.
+            </p>
+
+            <!-- Placement list -->
+            <div v-if="selectedRoom.placements.length" class="mt-4 space-y-2">
+              <div
+                v-for="pin in selectedRoom.placements"
+                :key="pin.uuid"
+                class="flex items-center justify-between gap-3 rounded-md border border-white/10 bg-white/[0.02] px-3 py-2 text-sm"
+                :class="{ 'border-red-400/40 bg-red-500/10': pin.device_uuid === highlightedDeviceUuid }"
+              >
+                <div class="min-w-0">
+                  <NuxtLink class="font-semibold text-white hover:text-brand" :to="`/devices/${pin.device_uuid}`">
+                    {{ pin.device_name }}
+                  </NuxtLink>
+                  <span class="ml-2 text-xs text-slate-500">{{ pin.device_type }}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input
+                    v-if="detail.is_owner"
+                    :value="pin.label ?? ''"
+                    class="field w-40 py-1 text-xs"
+                    placeholder="метка (у окна…)"
+                    type="text"
+                    @change="updateLabel(pin, ($event.target as HTMLInputElement).value)"
+                  />
+                  <button v-if="detail.is_owner" class="rounded p-1 text-slate-400 hover:text-red-300" type="button" title="Убрать с плана" @click="removePin(pin)">
+                    <X class="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Cpu,
+  Crosshair,
+  DoorOpen,
+  Droplets,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Upload,
+  X
+} from 'lucide-vue-next'
+import type { ObjectDetail, PlaceableDevice, PlacementRead } from '~/types/api'
+import { getApiRequestErrorMessage } from '~/utils/apiClient'
+
+const route = useRoute()
+const api = useApiClient()
+const notifications = useUserNotifications()
+const objectUuid = computed(() => String(route.params.uuid))
+
+const detail = ref<ObjectDetail | null>(null)
+const placeableDevices = ref<PlaceableDevice[]>([])
+const loading = ref(false)
+const busy = ref(false)
+const error = ref('')
+const selectedRoomUuid = ref<string | null>(null)
+const newRoomName = ref('')
+const creatingRoom = ref(false)
+const deviceToPlace = ref('')
+const placing = ref(false)
+const highlightedDeviceUuid = ref<string | null>(null)
+
+const planEl = ref<HTMLElement | null>(null)
+const planUrl = ref<string | null>(null)
+let planObjectUrl: string | null = null
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
+
+const selectedRoom = computed(() => detail.value?.rooms.find((room) => room.uuid === selectedRoomUuid.value) ?? null)
+
+async function loadDetail(silent = false): Promise<void> {
+  if (!silent) {
+    loading.value = true
+    error.value = ''
+  }
+  try {
+    const payload = await api.request<ObjectDetail>(`/objects/${objectUuid.value}`)
+    detail.value = payload
+    if (!selectedRoomUuid.value && payload.rooms.length) {
+      await selectRoom(payload.rooms[0].uuid)
+    } else if (selectedRoomUuid.value && !payload.rooms.some((room) => room.uuid === selectedRoomUuid.value)) {
+      selectedRoomUuid.value = payload.rooms[0]?.uuid ?? null
+      await loadPlan()
+    }
+  } catch (caught) {
+    if (!silent) {
+      error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить объект.')
+    }
+  } finally {
+    if (!silent) {
+      loading.value = false
+    }
+  }
+}
+
+async function loadDevices(silent = false): Promise<void> {
+  try {
+    placeableDevices.value = await api.request<PlaceableDevice[]>('/objects/placeable-devices')
+  } catch (caught) {
+    if (!silent) {
+      error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить список устройств.')
+    }
+  }
+}
+
+async function reloadAll(): Promise<void> {
+  await Promise.all([loadDetail(), loadDevices()])
+}
+
+async function selectRoom(roomUuid: string): Promise<void> {
+  selectedRoomUuid.value = roomUuid
+  placing.value = false
+  await loadPlan()
+}
+
+async function loadPlan(): Promise<void> {
+  revokePlan()
+  planUrl.value = null
+  const room = selectedRoom.value
+  if (!room || !room.has_plan) {
+    return
+  }
+  try {
+    const url = await api.fetchBlobUrl(`/objects/${objectUuid.value}/rooms/${room.uuid}/plan/file`)
+    planObjectUrl = url
+    planUrl.value = url
+  } catch {
+    planUrl.value = null
+  }
+}
+
+function revokePlan(): void {
+  if (planObjectUrl) {
+    URL.revokeObjectURL(planObjectUrl)
+    planObjectUrl = null
+  }
+}
+
+// ── Rooms ──────────────────────────────────────────────────────────────────
+async function createRoom(): Promise<void> {
+  if (!newRoomName.value) {
+    return
+  }
+  creatingRoom.value = true
+  error.value = ''
+  try {
+    await api.request(`/objects/${objectUuid.value}/rooms`, { method: 'POST', body: { name: newRoomName.value } })
+    newRoomName.value = ''
+    await loadDetail(true)
+    const created = detail.value?.rooms[detail.value.rooms.length - 1]
+    if (created) {
+      await selectRoom(created.uuid)
+    }
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось создать помещение.')
+  } finally {
+    creatingRoom.value = false
+  }
+}
+
+async function renameRoom(): Promise<void> {
+  const room = selectedRoom.value
+  if (!room) {
+    return
+  }
+  const name = window.prompt('Новое название помещения', room.name)?.trim()
+  if (!name || name === room.name) {
+    return
+  }
+  try {
+    await api.request(`/objects/${objectUuid.value}/rooms/${room.uuid}`, { method: 'PATCH', body: { name } })
+    await loadDetail(true)
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось переименовать помещение.')
+  }
+}
+
+async function deleteRoom(): Promise<void> {
+  const room = selectedRoom.value
+  if (!room || !window.confirm(`Удалить помещение «${room.name}» и все его привязки?`)) {
+    return
+  }
+  try {
+    await api.request(`/objects/${objectUuid.value}/rooms/${room.uuid}`, { method: 'DELETE' })
+    selectedRoomUuid.value = null
+    await Promise.all([loadDetail(true), loadDevices(true)])
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось удалить помещение.')
+  }
+}
+
+async function onPlanFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || !selectedRoom.value) {
+    return
+  }
+  const form = new FormData()
+  form.append('image', file)
+  busy.value = true
+  error.value = ''
+  try {
+    await api.requestForm(`/objects/${objectUuid.value}/rooms/${selectedRoom.value.uuid}/plan`, form)
+    await loadDetail(true)
+    await loadPlan()
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить план.')
+  } finally {
+    busy.value = false
+    input.value = ''
+  }
+}
+
+// ── Placements ───────────────────────────────────────────────────────────────
+function fractionFromEvent(event: { clientX: number; clientY: number }): { x: number; y: number } | null {
+  const el = planEl.value
+  if (!el) {
+    return null
+  }
+  const rect = el.getBoundingClientRect()
+  if (rect.width === 0 || rect.height === 0) {
+    return null
+  }
+  return {
+    x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
+    y: clamp((event.clientY - rect.top) / rect.height, 0, 1)
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+async function onPlanClick(event: MouseEvent): Promise<void> {
+  if (!placing.value || !deviceToPlace.value || !selectedRoom.value) {
+    return
+  }
+  const fraction = fractionFromEvent(event)
+  if (!fraction) {
+    return
+  }
+  await savePlacement(deviceToPlace.value, fraction.x, fraction.y)
+  placing.value = false
+  deviceToPlace.value = ''
+}
+
+async function savePlacement(deviceUuid: string, x: number, y: number, label?: string | null): Promise<void> {
+  if (!selectedRoom.value) {
+    return
+  }
+  error.value = ''
+  try {
+    await api.request(`/objects/${objectUuid.value}/rooms/${selectedRoom.value.uuid}/placements`, {
+      method: 'PUT',
+      body: { device_uuid: deviceUuid, pos_x: x, pos_y: y, label: label ?? null }
+    })
+    await Promise.all([loadDetail(true), loadDevices(true)])
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось разместить устройство.')
+  }
+}
+
+async function updateLabel(pin: PlacementRead, label: string): Promise<void> {
+  await savePlacement(pin.device_uuid, pin.pos_x, pin.pos_y, label.trim() || null)
+}
+
+async function removePin(pin: PlacementRead): Promise<void> {
+  if (!selectedRoom.value) {
+    return
+  }
+  try {
+    await api.request(`/objects/${objectUuid.value}/rooms/${selectedRoom.value.uuid}/placements/${pin.device_uuid}`, {
+      method: 'DELETE'
+    })
+    await Promise.all([loadDetail(true), loadDevices(true)])
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось убрать устройство.')
+  }
+}
+
+// Drag a pin to move it.
+let dragPin: PlacementRead | null = null
+
+function onPinPointerDown(pin: PlacementRead, event: PointerEvent): void {
+  if (!detail.value?.is_owner) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  dragPin = pin
+  window.addEventListener('pointermove', onPinPointerMove)
+  window.addEventListener('pointerup', onPinPointerUp, { once: true })
+}
+
+function onPinPointerMove(event: PointerEvent): void {
+  if (!dragPin) {
+    return
+  }
+  const fraction = fractionFromEvent(event)
+  if (!fraction) {
+    return
+  }
+  // Optimistic local move for smooth dragging.
+  dragPin.pos_x = fraction.x
+  dragPin.pos_y = fraction.y
+}
+
+async function onPinPointerUp(event: PointerEvent): Promise<void> {
+  window.removeEventListener('pointermove', onPinPointerMove)
+  const pin = dragPin
+  dragPin = null
+  if (!pin) {
+    return
+  }
+  const fraction = fractionFromEvent(event) ?? { x: pin.pos_x, y: pin.pos_y }
+  await savePlacement(pin.device_uuid, fraction.x, fraction.y, pin.label)
+}
+
+async function deleteObject(): Promise<void> {
+  if (!detail.value || !window.confirm(`Удалить объект «${detail.value.name}» со всеми помещениями?`)) {
+    return
+  }
+  busy.value = true
+  try {
+    await api.request(`/objects/${objectUuid.value}`, { method: 'DELETE' })
+    await navigateTo('/objects')
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось удалить объект.')
+  } finally {
+    busy.value = false
+  }
+}
+
+// ── Rendering helpers ────────────────────────────────────────────────────────
+function pinStyle(pin: PlacementRead): Record<string, string> {
+  return { left: `${pin.pos_x * 100}%`, top: `${pin.pos_y * 100}%` }
+}
+
+function pinClasses(pin: PlacementRead): string {
+  if (pin.device_uuid === highlightedDeviceUuid.value) {
+    return 'border-red-300 bg-red-500 animate-pulse ring-4 ring-red-400/40'
+  }
+  return 'border-brand/70 bg-brand/80'
+}
+
+function pinIcon(pin: PlacementRead) {
+  if (pin.device_type === 'WaterLeakSensor') return Droplets
+  if (pin.device_type === 'ImpactDetector') return AlertTriangle
+  return Cpu
+}
+
+function pinTitle(pin: PlacementRead): string {
+  return pin.label ? `${pin.device_name} · ${pin.label}` : (pin.device_name ?? '')
+}
+
+function placedHint(device: PlaceableDevice): string {
+  if (device.placed_room_name) {
+    return ` — ${device.placed_object_name ?? ''} / ${device.placed_room_name}`
+  }
+  return ''
+}
+
+function highlightDevice(deviceUuid: string, roomUuid?: string): void {
+  if (roomUuid && roomUuid !== selectedRoomUuid.value) {
+    void selectRoom(roomUuid)
+  }
+  highlightedDeviceUuid.value = deviceUuid
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+  }
+  highlightTimer = setTimeout(() => {
+    highlightedDeviceUuid.value = null
+  }, 8_000)
+}
+
+// React to a live alert that concerns this object.
+watch(notifications.lastEvent, (event) => {
+  if (!event || !detail.value) {
+    return
+  }
+  if (event.location && event.location.object_uuid === objectUuid.value) {
+    highlightDevice(event.device_uuid, event.location.room_uuid)
+    void loadDetail(true)
+  } else if (detail.value.rooms.some((room) => room.placements.some((p) => p.device_uuid === event.device_uuid))) {
+    highlightDevice(event.device_uuid)
+  }
+})
+
+usePolling(() => Promise.all([loadDetail(true), loadDevices(true)]), 15_000)
+
+onMounted(async () => {
+  await reloadAll()
+  const alertDevice = route.query.alert ? String(route.query.alert) : null
+  if (alertDevice && detail.value) {
+    const room = detail.value.rooms.find((r) => r.placements.some((p) => p.device_uuid === alertDevice))
+    highlightDevice(alertDevice, room?.uuid)
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointermove', onPinPointerMove)
+  revokePlan()
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+  }
+})
+</script>
+
+<style scoped>
+.plan-grid {
+  background-color: #0d1117;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+</style>

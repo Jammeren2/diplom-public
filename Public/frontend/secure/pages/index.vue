@@ -219,6 +219,7 @@ const statusFilter = ref<StatusFilter>('all')
 const typeFilter = ref('all')
 const deletingUuid = ref<string | null>(null)
 const LOW_BATTERY_VOLTAGE = 3.5
+const DASHBOARD_POLL_MS = 10_000
 
 const deviceTypes = computed(() => Array.from(new Set(devices.value.map((device) => device.device_type))).sort())
 const onlineCount = computed(() => devices.value.filter((device) => isRecentlySeen(device.last_seen)).length)
@@ -336,14 +337,16 @@ const recentEvents = computed(() => {
     .slice(0, 12)
 })
 
-async function load(): Promise<void> {
-  loading.value = true
-  error.value = ''
+async function fetchData(silent = false): Promise<void> {
+  if (!silent) {
+    loading.value = true
+    error.value = ''
+  }
 
   try {
-    devices.value = await api.request<DeviceListItem[]>('/devices')
+    const nextDevices = await api.request<DeviceListItem[]>('/devices')
     const detailResults = await Promise.allSettled(
-      devices.value.slice(0, 12).map((device) => api.request<DeviceDetail>(`/devices/${device.uuid}`))
+      nextDevices.slice(0, 12).map((device) => api.request<DeviceDetail>(`/devices/${device.uuid}`))
     )
 
     const nextDetails: Record<string, DeviceDetail> = {}
@@ -352,15 +355,25 @@ async function load(): Promise<void> {
         nextDetails[result.value.uuid] = result.value
       }
     })
+    devices.value = nextDevices
     details.value = nextDetails
   } catch (caught) {
-    error.value = getApiRequestErrorMessage(
-      caught,
-      'Не удалось загрузить dashboard. Проверьте backend и авторизацию.'
-    )
+    // Silent background polls keep the last good data instead of flashing an error.
+    if (!silent) {
+      error.value = getApiRequestErrorMessage(
+        caught,
+        'Не удалось загрузить dashboard. Проверьте backend и авторизацию.'
+      )
+    }
   } finally {
-    loading.value = false
+    if (!silent) {
+      loading.value = false
+    }
   }
+}
+
+function load(): Promise<void> {
+  return fetchData(false)
 }
 
 function clearFilters(): void {
@@ -415,6 +428,18 @@ async function deleteDevice(device: DeviceListItem): Promise<void> {
     deletingUuid.value = null
   }
 }
+
+const notifications = useUserNotifications()
+
+// Instant refresh when an impact arrives over the websocket, plus a steady silent
+// poll so heartbeats, battery and last-seen stay live without manual refresh.
+watch(notifications.lastEvent, (event) => {
+  if (event) {
+    void fetchData(true)
+  }
+})
+
+usePolling(() => fetchData(true), DASHBOARD_POLL_MS)
 
 onMounted(() => {
   void load()
