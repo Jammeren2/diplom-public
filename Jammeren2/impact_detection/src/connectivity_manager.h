@@ -47,6 +47,7 @@ class ConnectivityManager {
 
   WiFiClient m_plainClient;
   BearSSL::WiFiClientSecure m_tlsClient;
+  BearSSL::Session m_tlsSession;
   WiFiManager m_wifiManager;
 
   char m_portalApiBaseUrl[kApiBaseUrlLength] = "";

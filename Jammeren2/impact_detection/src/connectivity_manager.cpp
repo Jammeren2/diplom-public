@@ -193,7 +193,9 @@ bool ConnectivityManager::requestJson(const char *method, const char *path, Json
   }
 
   http->setTimeout(kHttpTimeoutMs);
-  http->setReuse(false);
+  // Keep the connection alive between requests so back-to-back impacts reuse the
+  // open socket instead of opening (and TLS-handshaking) a fresh one each time.
+  http->setReuse(true);
 
   const bool useTls = url.startsWith("https://");
   bool beginOk = false;
@@ -201,6 +203,11 @@ bool ConnectivityManager::requestJson(const char *method, const char *path, Json
     m_tlsClient.setBufferSizes(512, 512);
     m_tlsClient.setTimeout(kHttpTimeoutMs);
     m_tlsClient.setInsecure();
+    // Resume the TLS session across requests: the first handshake pays the full
+    // ~1-4 s cost on ESP8266, every subsequent one is an abbreviated handshake
+    // (~100-300 ms). This is what stops the next impact from waiting seconds on
+    // the previous request's send.
+    m_tlsClient.setSession(&m_tlsSession);
     beginOk = http->begin(m_tlsClient, url);
   } else {
     m_plainClient.setTimeout(kHttpTimeoutMs);

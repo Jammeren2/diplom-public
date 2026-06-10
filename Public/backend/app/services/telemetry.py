@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 from decimal import Decimal
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import utcnow
-from app.models.device import Device
+from app.models.device import Device, UserDeviceAccess
 from app.models.history import AirSensorData, ImpactEvent, LeakEvent, MotionPhoto
 from app.schemas.telemetry import (
     AirSensorDataRequest,
@@ -23,6 +25,9 @@ from app.schemas.telemetry import (
     TelemetryAccepted,
 )
 from app.services.control import control_service
+from app.services.ws_manager import user_ws_manager
+
+logger = logging.getLogger(__name__)
 
 _MIME_EXTENSIONS = {
     "image/jpeg": ".jpg",
@@ -83,7 +88,37 @@ class TelemetryService:
 
         await session.commit()
         await control_service.dispatch_alarm(session, device, "impact")
+        await self._broadcast_impact(session, device, payload, recorded_at)
         return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
+
+    async def _broadcast_impact(
+        self,
+        session: AsyncSession,
+        device: Device,
+        payload: ImpactEventRequest,
+        recorded_at,
+    ) -> None:
+        """Push an instant impact event to every browser of a user who can see the device."""
+        user_uuids = (
+            await session.execute(
+                select(UserDeviceAccess.user_uuid).where(UserDeviceAccess.device_uuid == device.uuid)
+            )
+        ).scalars().all()
+        if not user_uuids:
+            return
+
+        message = {
+            "type": "impact",
+            "device_uuid": str(device.uuid),
+            "device_name": device.name,
+            "level": payload.data.level,
+            "acceleration": float(payload.data.accel) if payload.data.accel is not None else None,
+            "at": recorded_at.isoformat(),
+        }
+        try:
+            await user_ws_manager.broadcast_all(user_uuids, message)
+        except Exception as exc:  # noqa: BLE001 - notification is best-effort, never fail the request
+            logger.warning("Failed to broadcast impact for device %s: %s", device.uuid, exc)
 
     async def record_air_data(
         self,

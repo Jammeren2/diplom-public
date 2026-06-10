@@ -1,5 +1,6 @@
 <template>
   <div class="min-h-screen bg-ink">
+    <ImpactToaster />
     <aside
       class="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-white/10 bg-[#11151c] px-4 py-5 lg:block"
     >

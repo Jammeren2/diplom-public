@@ -376,7 +376,10 @@ void ImpactApp::queueImpactEvent(ImpactLevel level, float accelMagnitudeG) {
 }
 
 void ImpactApp::publishPendingImpactEvent() {
-  if (!m_pendingImpactQueued || shouldDeferBackgroundTraffic()) {
+  // An impact *is* motion, so shouldDeferBackgroundTraffic() must not gate it here:
+  // the deferral applies only to heartbeat / config-poll background traffic. The
+  // kImpactThrottleMs debounce below is the only rate limit for impact events.
+  if (!m_pendingImpactQueued) {
     return;
   }
 
