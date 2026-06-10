@@ -123,6 +123,40 @@ export class ApiClient {
     return envelope.data as T
   }
 
+  async requestForm<T>(path: string, formData: FormData, method: HttpMethod = 'POST'): Promise<T> {
+    if (this.shouldRefreshBeforeRequest()) {
+      await this.refresh()
+    }
+
+    const requestUrl = this.safeBuildUrl(path, {})
+    // No Content-Type header: the browser sets multipart/form-data with the boundary.
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    const accessToken = this.getAccessToken()
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`
+    }
+
+    let response = await this.safeFetch(requestUrl, { method, headers, body: formData })
+    if (response.status === 401) {
+      const refreshed = await this.refresh()
+      if (refreshed) {
+        const retryToken = this.getAccessToken()
+        if (retryToken) {
+          headers.Authorization = `Bearer ${retryToken}`
+        }
+        response = await this.safeFetch(requestUrl, { method, headers, body: formData })
+      } else {
+        this.onUnauthorized?.()
+      }
+    }
+
+    const envelope = await parseEnvelope<T>(response)
+    if (!response.ok || envelope.status === 'error') {
+      throw new ApiRequestError(envelope.message || 'API request failed', response.status, envelope.data)
+    }
+    return envelope.data as T
+  }
+
   async fetchBlobUrl(path: string): Promise<string> {
     if (this.shouldRefreshBeforeRequest()) {
       await this.refresh()

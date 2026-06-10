@@ -15,6 +15,7 @@ from app.database import Base, utcnow
 if TYPE_CHECKING:
     from app.models.control import IRCommand
     from app.models.history import AirSensorData, ImpactEvent, LeakEvent, MotionPhoto
+    from app.models.topology import DevicePlacement
     from app.models.user import User
 
 
@@ -96,6 +97,12 @@ class Device(Base):
     ir_commands: Mapped[list["IRCommand"]] = relationship(
         back_populates="device",
         cascade="all, delete-orphan",
+    )
+    placement: Mapped["DevicePlacement | None"] = relationship(
+        back_populates="device",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        uselist=False,
     )
 
 

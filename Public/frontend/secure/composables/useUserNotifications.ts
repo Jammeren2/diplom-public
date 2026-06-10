@@ -1,24 +1,18 @@
+import type { AlertLocation, AlertMessage } from '~/types/api'
 import type { StoredAuth } from '~/types/auth'
 
-export interface ImpactToast {
+export interface AlertToast {
   id: number
+  kind: 'impact' | 'leak'
   deviceUuid: string
   deviceName: string
-  level: 'strong' | 'light'
-  acceleration: number | null
+  severity: string
+  description: string
+  location: AlertLocation | null
   at: string
 }
 
-interface ImpactMessage {
-  type: string
-  device_uuid?: string
-  device_name?: string
-  level?: string
-  acceleration?: number | null
-  at?: string
-}
-
-const TOAST_TTL_MS = 8_000
+const TOAST_TTL_MS = 9_000
 const RECONNECT_BASE_MS = 1_000
 const RECONNECT_MAX_MS = 15_000
 
@@ -34,7 +28,10 @@ let toastSeq = 0
 export function useUserNotifications() {
   const runtimeConfig = useRuntimeConfig()
   const session = useState<StoredAuth | null>('auth-session', () => null)
-  const toasts = useState<ImpactToast[]>('impact-toasts', () => [])
+  const toasts = useState<AlertToast[]>('alert-toasts', () => [])
+  // Latest alert frame received over the socket. Pages watch this to refresh their
+  // data instantly when an alert lands, instead of waiting for the next poll tick.
+  const lastEvent = useState<AlertMessage | null>('alert-last-event', () => null)
 
   function buildWsUrl(token: string): string | null {
     const apiBase = String(runtimeConfig.public.apiBase || '')
@@ -55,23 +52,29 @@ export function useUserNotifications() {
     toasts.value = toasts.value.filter((toast) => toast.id !== id)
   }
 
-  function pushToast(message: ImpactMessage): void {
+  function pushToast(message: AlertMessage): void {
     const id = ++toastSeq
-    const toast: ImpactToast = {
+    const toast: AlertToast = {
       id,
+      kind: message.kind === 'leak' ? 'leak' : 'impact',
       deviceUuid: message.device_uuid ?? '',
       deviceName: message.device_name ?? 'Устройство',
-      level: message.level === 'strong' ? 'strong' : 'light',
-      acceleration: typeof message.acceleration === 'number' ? message.acceleration : null,
+      severity: message.severity ?? '',
+      description: message.description ?? 'Тревога',
+      location: message.location ?? null,
       at: message.at ?? new Date().toISOString()
     }
 
     toasts.value = [toast, ...toasts.value].slice(0, 6)
     setTimeout(() => dismiss(id), TOAST_TTL_MS)
-    playAlert(toast.level)
+    playAlert(isCritical(toast))
   }
 
-  function playAlert(level: 'strong' | 'light'): void {
+  function isCritical(toast: AlertToast): boolean {
+    return toast.kind === 'leak' || toast.severity === 'strong'
+  }
+
+  function playAlert(critical: boolean): void {
     if (!process.client) {
       return
     }
@@ -87,7 +90,7 @@ export function useUserNotifications() {
       void audioContext.resume()
 
       const now = audioContext.currentTime
-      const beeps = level === 'strong' ? [880, 1320] : [660]
+      const beeps = critical ? [880, 1320] : [660]
       beeps.forEach((frequency, index) => {
         const oscillator = audioContext!.createOscillator()
         const gain = audioContext!.createGain()
@@ -164,8 +167,9 @@ export function useUserNotifications() {
 
     ws.onmessage = (event) => {
       try {
-        const message = JSON.parse(event.data) as ImpactMessage
-        if (message.type === 'impact') {
+        const message = JSON.parse(event.data) as AlertMessage
+        if (message.type === 'alert') {
+          lastEvent.value = message
           pushToast(message)
         }
       } catch {
@@ -209,6 +213,7 @@ export function useUserNotifications() {
 
   return {
     toasts,
+    lastEvent,
     connect,
     disconnect,
     dismiss

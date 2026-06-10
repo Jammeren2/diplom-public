@@ -162,3 +162,78 @@ export interface IRCommandRead {
   created_at: string
   delivered_at: string | null
 }
+
+// ── Topology: objects → rooms → device placements ────────────────────────────
+export interface PlacementRead {
+  uuid: string
+  room_uuid: string
+  device_uuid: string
+  device_name: string | null
+  device_type: string | null
+  pos_x: number
+  pos_y: number
+  label: string | null
+}
+
+export interface RoomRead {
+  uuid: string
+  object_uuid: string
+  name: string
+  has_plan: boolean
+  created_at: string
+  placements: PlacementRead[]
+}
+
+export interface ObjectListItem {
+  uuid: string
+  name: string
+  description: string | null
+  is_owner: boolean
+  owner_username: string | null
+  room_count: number
+  device_count: number
+  created_at: string
+}
+
+export interface ObjectDetail {
+  uuid: string
+  name: string
+  description: string | null
+  is_owner: boolean
+  owner_username: string | null
+  created_at: string
+  rooms: RoomRead[]
+}
+
+export interface PlaceableDevice {
+  uuid: string
+  name: string
+  device_type: string
+  access_level: string
+  placed_object_uuid: string | null
+  placed_object_name: string | null
+  placed_room_uuid: string | null
+  placed_room_name: string | null
+}
+
+export interface AlertLocation {
+  object_uuid: string
+  object_name: string
+  room_uuid: string
+  room_name: string
+  label: string | null
+  pos_x: number
+  pos_y: number
+}
+
+export interface AlertMessage {
+  type: 'alert'
+  kind: 'impact' | 'leak'
+  severity: string
+  device_uuid: string
+  device_name: string
+  description: string
+  location: AlertLocation | null
+  at: string
+  acceleration?: number | null
+}

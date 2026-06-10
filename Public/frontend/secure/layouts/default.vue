@@ -66,13 +66,14 @@
 </template>
 
 <script setup lang="ts">
-import { Gauge, LogOut, RadioTower, ShieldCheck, UserCog } from 'lucide-vue-next'
+import { Building2, Gauge, LogOut, RadioTower, ShieldCheck, UserCog } from 'lucide-vue-next'
 
 const route = useRoute()
 const auth = useAuth()
 
 const navItems = [
   { label: 'Dashboard', to: '/', icon: Gauge },
+  { label: 'Объекты', to: '/objects', icon: Building2 },
   { label: 'Claim', to: '/claim', icon: RadioTower },
   { label: 'Сессии', to: '/sessions', icon: UserCog }
 ]

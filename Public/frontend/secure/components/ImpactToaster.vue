@@ -6,17 +6,15 @@
           v-for="toast in notifications.toasts.value"
           :key="toast.id"
           class="pointer-events-auto w-full max-w-sm rounded-lg border px-4 py-3 shadow-lg backdrop-blur transition"
-          :class="toneClasses(toast.level)"
-          :to="toast.deviceUuid ? `/devices/${toast.deviceUuid}` : '/'"
+          :class="toneClasses(toast)"
+          :to="toastLink(toast)"
           @click="notifications.dismiss(toast.id)"
         >
           <div class="flex items-start gap-3">
-            <component :is="toast.level === 'strong' ? AlertTriangle : Activity" class="mt-0.5 h-5 w-5 shrink-0" />
+            <component :is="toast.kind === 'leak' ? Droplets : (toast.severity === 'strong' ? AlertTriangle : Activity)" class="mt-0.5 h-5 w-5 shrink-0" />
             <div class="min-w-0 flex-1">
               <div class="flex items-center justify-between gap-2">
-                <p class="text-sm font-semibold">
-                  {{ toast.level === 'strong' ? 'Сильный удар' : 'Лёгкий удар' }}
-                </p>
+                <p class="text-sm font-semibold">{{ toast.description }}</p>
                 <button
                   class="pointer-events-auto -mr-1 rounded p-0.5 opacity-70 transition hover:opacity-100"
                   type="button"
@@ -26,9 +24,12 @@
                 </button>
               </div>
               <p class="truncate text-sm text-white">{{ toast.deviceName }}</p>
-              <p class="mt-0.5 text-xs opacity-80">
-                {{ formatNumber(toast.acceleration, ' g') }} · {{ formatTime(toast.at) }}
+              <p v-if="toast.location" class="mt-0.5 flex items-center gap-1 text-xs text-white/90">
+                <MapPin class="h-3 w-3 shrink-0" />
+                <span class="truncate">{{ locationLabel(toast.location) }}</span>
               </p>
+              <p v-else class="mt-0.5 text-xs opacity-70">Устройство не привязано к помещению</p>
+              <p class="mt-0.5 text-xs opacity-80">{{ formatTime(toast.at) }}</p>
             </div>
           </div>
         </NuxtLink>
@@ -38,15 +39,31 @@
 </template>
 
 <script setup lang="ts">
-import { Activity, AlertTriangle, X } from 'lucide-vue-next'
-import { formatNumber } from '~/utils/format'
+import { Activity, AlertTriangle, Droplets, MapPin, X } from 'lucide-vue-next'
+import type { AlertLocation } from '~/types/api'
+import type { AlertToast } from '~/composables/useUserNotifications'
 
 const notifications = useUserNotifications()
 
-function toneClasses(level: 'strong' | 'light'): string {
-  return level === 'strong'
+function toneClasses(toast: AlertToast): string {
+  if (toast.kind === 'leak') {
+    return 'border-sky-400/40 bg-sky-500/20 text-sky-100'
+  }
+  return toast.severity === 'strong'
     ? 'border-red-400/40 bg-red-500/20 text-red-100'
     : 'border-amber-300/40 bg-amber-400/15 text-amber-100'
+}
+
+function locationLabel(location: AlertLocation): string {
+  const base = `${location.object_name} → ${location.room_name}`
+  return location.label ? `${base} · ${location.label}` : base
+}
+
+function toastLink(toast: AlertToast): string {
+  if (toast.location) {
+    return `/objects/${toast.location.object_uuid}?alert=${toast.deviceUuid}`
+  }
+  return toast.deviceUuid ? `/devices/${toast.deviceUuid}` : '/'
 }
 
 function formatTime(value: string): string {
