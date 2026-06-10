@@ -9,18 +9,11 @@
           </button>
         </div>
 
-<<<<<<< HEAD
         <!-- Crop frame (aspect = uploaded image by default) -->
         <div
           ref="frameEl"
           class="relative mx-auto block max-h-[56vh] w-full max-w-[680px] overflow-hidden rounded-lg border border-white/10 bg-[#0d1117] touch-none select-none"
           :style="{ aspectRatio: String(frameAspect) }"
-=======
-        <!-- Crop frame (16:9) -->
-        <div
-          ref="frameEl"
-          class="relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-lg border border-white/10 bg-[#0d1117] touch-none select-none"
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
           @pointerdown="onPointerDown"
           @wheel.prevent="onWheel"
         >
@@ -43,7 +36,6 @@
         <!-- Controls -->
         <div class="mt-4 space-y-3">
           <div class="flex flex-wrap items-center gap-2">
-<<<<<<< HEAD
             <span class="text-xs text-slate-400">Соотношение:</span>
             <button
               v-for="opt in aspectOptions"
@@ -58,8 +50,6 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-=======
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
             <button class="btn-secondary px-3 py-1.5 text-xs" type="button" @click="rotate(-90)">
               <RotateCcw class="h-4 w-4" />
               Влево
@@ -110,7 +100,6 @@ const frameEl = ref<HTMLElement | null>(null)
 const imgEl = ref<HTMLImageElement | null>(null)
 const objectUrl = ref<string | null>(null)
 
-<<<<<<< HEAD
 type AspectKey = 'orig' | '1' | '4-3' | '3-4' | '16-9' | '9-16'
 
 const aspectOptions: { key: AspectKey; label: string }[] = [
@@ -130,8 +119,6 @@ const ASPECT_VALUES: Record<Exclude<AspectKey, 'orig'>, number> = {
 }
 const selectedAspect = ref<AspectKey>('orig')
 
-=======
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 const naturalW = ref(0)
 const naturalH = ref(0)
 const rotation = ref(0)
@@ -149,7 +136,6 @@ let lastPan: { x: number; y: number } | null = null
 let pinchStartDist = 0
 let pinchStartZoom = 1
 
-<<<<<<< HEAD
 // Crop frame aspect ratio (width / height). "Исходное" = the uploaded image's own ratio.
 const frameAspect = computed(() => {
   if (selectedAspect.value === 'orig') {
@@ -158,8 +144,6 @@ const frameAspect = computed(() => {
   return ASPECT_VALUES[selectedAspect.value]
 })
 
-=======
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 // Effective on-screen dimensions of the image after rotation (90/270 swap w/h).
 const rotatedW = computed(() => (rotation.value % 180 === 0 ? naturalW.value : naturalH.value))
 const rotatedH = computed(() => (rotation.value % 180 === 0 ? naturalH.value : naturalW.value))
@@ -197,7 +181,6 @@ function onImageLoad(): void {
   }
   naturalW.value = el.naturalWidth
   naturalH.value = el.naturalHeight
-<<<<<<< HEAD
   reset()
   ready.value = true
   void nextTick(() => measureFrame())
@@ -208,13 +191,6 @@ watch(frameAspect, () => {
   void nextTick(() => measureFrame())
 })
 
-=======
-  measureFrame()
-  reset()
-  ready.value = true
-}
-
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 function reset(): void {
   rotation.value = 0
   zoom.value = 1
@@ -306,7 +282,6 @@ async function confirm(): Promise<void> {
   }
   exporting.value = true
   try {
-<<<<<<< HEAD
     const longSide = 1600
     let outW: number
     let outH: number
@@ -317,10 +292,6 @@ async function confirm(): Promise<void> {
       outH = longSide
       outW = Math.round((longSide * frameW.value) / frameH.value)
     }
-=======
-    const outW = 1280
-    const outH = Math.round((outW * frameH.value) / frameW.value)
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
     const k = outW / frameW.value
     const canvas = document.createElement('canvas')
     canvas.width = outW

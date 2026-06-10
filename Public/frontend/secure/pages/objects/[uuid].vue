@@ -147,34 +147,12 @@
             <!-- Plan canvas: zoomable / pannable viewport (mouse + touch) -->
             <div
               ref="planEl"
-<<<<<<< HEAD
-<<<<<<< Updated upstream
-              class="relative overflow-hidden rounded-lg border border-white/10 bg-[#0d1117] select-none"
-              :class="{ 'cursor-crosshair': placing }"
-              @click="onPlanClick"
-            >
-              <img
-                v-if="planUrl"
-                :src="planUrl"
-                class="block w-full select-none"
-                draggable="false"
-                alt="План помещения"
-              />
-              <div v-else class="plan-grid" style="aspect-ratio: 16 / 9"></div>
-=======
               class="relative w-full touch-none select-none overflow-hidden rounded-lg border border-white/10 bg-[#0d1117]"
               :class="placing ? 'cursor-crosshair' : 'cursor-grab'"
               :style="{ aspectRatio: planAspect }"
               @pointerdown="onStagePointerDown"
               @wheel.prevent="onStageWheel"
             >
-=======
-              class="relative aspect-[16/9] w-full touch-none select-none overflow-hidden rounded-lg border border-white/10 bg-[#0d1117]"
-              :class="placing ? 'cursor-crosshair' : 'cursor-grab'"
-              @pointerdown="onStagePointerDown"
-              @wheel.prevent="onStageWheel"
-            >
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
               <div class="absolute left-0 top-0 w-full origin-top-left will-change-transform" :style="contentStyle">
                 <img
                   v-if="planUrl"
@@ -183,15 +161,9 @@
                   class="pointer-events-none block w-full select-none"
                   draggable="false"
                   alt="План помещения"
-<<<<<<< HEAD
                   @load="onPlanImageLoad"
                 />
                 <div v-else ref="surfaceEl" class="plan-grid w-full" style="aspect-ratio: 16 / 9"></div>
->>>>>>> Stashed changes
-=======
-                />
-                <div v-else ref="surfaceEl" class="plan-grid w-full" style="aspect-ratio: 16 / 9"></div>
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 
                 <button
                   v-for="pin in selectedRoom.placements"
@@ -322,15 +294,9 @@ const editorFile = ref<File | null>(null)
 let planObjectUrl: string | null = null
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
-<<<<<<< HEAD
-<<<<<<< Updated upstream
-=======
 // ── Plan viewport (zoom + pan) ────────────────────────────────────────────────
 const DEFAULT_PLAN_ASPECT = '16 / 9'
 const planAspect = ref(DEFAULT_PLAN_ASPECT)
-=======
-// ── Plan viewport (zoom + pan) ────────────────────────────────────────────────
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 const viewScale = ref(1)
 const viewTx = ref(0)
 const viewTy = ref(0)
@@ -343,10 +309,6 @@ let pinchDist = 0
 let pinchScale0 = 1
 let pressStart: { x: number; y: number } | null = null
 
-<<<<<<< HEAD
->>>>>>> Stashed changes
-=======
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 const selectedRoom = computed(() => detail.value?.rooms.find((room) => room.uuid === selectedRoomUuid.value) ?? null)
 
 async function loadDetail(silent = false): Promise<void> {
@@ -397,15 +359,8 @@ async function selectRoom(roomUuid: string): Promise<void> {
 async function loadPlan(): Promise<void> {
   revokePlan()
   planUrl.value = null
-<<<<<<< HEAD
-<<<<<<< Updated upstream
-=======
   planAspect.value = DEFAULT_PLAN_ASPECT
   resetView()
->>>>>>> Stashed changes
-=======
-  resetView()
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
   const room = selectedRoom.value
   if (!room || !room.has_plan) {
     return
@@ -543,11 +498,6 @@ async function placeAt(event: { clientX: number; clientY: number }): Promise<voi
   deviceToPlace.value = ''
 }
 
-<<<<<<< HEAD
-<<<<<<< Updated upstream
-=======
-=======
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 // ── Pan / zoom (mouse wheel, drag, pinch) ─────────────────────────────────────
 function stagePoint(event: { clientX: number; clientY: number }): { x: number; y: number } {
   const rect = planEl.value?.getBoundingClientRect()
@@ -592,7 +542,6 @@ function resetView(): void {
   viewTy.value = 0
 }
 
-<<<<<<< HEAD
 // Match the viewport to the plan's real aspect ratio so it fits without letterboxing.
 function onPlanImageLoad(event: Event): void {
   const img = event.target as HTMLImageElement
@@ -602,8 +551,6 @@ function onPlanImageLoad(event: Event): void {
   resetView()
 }
 
-=======
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 function onStagePointerDown(event: PointerEvent): void {
   viewPointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
   pressStart = { x: event.clientX, y: event.clientY }
@@ -669,10 +616,6 @@ function onStageWheel(event: WheelEvent): void {
   zoomTo(viewScale.value * (event.deltaY < 0 ? 1.1 : 0.9), point.x, point.y)
 }
 
-<<<<<<< HEAD
->>>>>>> Stashed changes
-=======
->>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 async function savePlacement(deviceUuid: string, x: number, y: number, label?: string | null): Promise<void> {
   if (!selectedRoom.value) {
     return
