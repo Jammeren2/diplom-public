@@ -144,9 +144,10 @@
               </button>
             </div>
 
-            <!-- Plan canvas -->
+            <!-- Plan canvas: zoomable / pannable viewport (mouse + touch) -->
             <div
               ref="planEl"
+<<<<<<< HEAD
 <<<<<<< Updated upstream
               class="relative overflow-hidden rounded-lg border border-white/10 bg-[#0d1117] select-none"
               :class="{ 'cursor-crosshair': placing }"
@@ -167,6 +168,13 @@
               @pointerdown="onStagePointerDown"
               @wheel.prevent="onStageWheel"
             >
+=======
+              class="relative aspect-[16/9] w-full touch-none select-none overflow-hidden rounded-lg border border-white/10 bg-[#0d1117]"
+              :class="placing ? 'cursor-crosshair' : 'cursor-grab'"
+              @pointerdown="onStagePointerDown"
+              @wheel.prevent="onStageWheel"
+            >
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
               <div class="absolute left-0 top-0 w-full origin-top-left will-change-transform" :style="contentStyle">
                 <img
                   v-if="planUrl"
@@ -175,36 +183,49 @@
                   class="pointer-events-none block w-full select-none"
                   draggable="false"
                   alt="План помещения"
+<<<<<<< HEAD
                   @load="onPlanImageLoad"
                 />
                 <div v-else ref="surfaceEl" class="plan-grid w-full" style="aspect-ratio: 16 / 9"></div>
 >>>>>>> Stashed changes
+=======
+                />
+                <div v-else ref="surfaceEl" class="plan-grid w-full" style="aspect-ratio: 16 / 9"></div>
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 
-              <button
-                v-for="pin in selectedRoom.placements"
-                :key="pin.uuid"
-                class="absolute z-10 -translate-x-1/2 -translate-y-1/2"
-                :style="pinStyle(pin)"
-                type="button"
-                :title="pinTitle(pin)"
-                @pointerdown="onPinPointerDown(pin, $event)"
-                @click.stop
-              >
-                <span
-                  class="grid h-7 w-7 place-items-center rounded-full border-2 text-white shadow-lg transition"
-                  :class="pinClasses(pin)"
+                <button
+                  v-for="pin in selectedRoom.placements"
+                  :key="pin.uuid"
+                  class="absolute z-10 -translate-x-1/2 -translate-y-1/2"
+                  :style="pinStyle(pin)"
+                  type="button"
+                  :title="pinTitle(pin)"
+                  @pointerdown="onPinPointerDown(pin, $event)"
+                  @click.stop
                 >
-                  <component :is="pinIcon(pin)" class="h-3.5 w-3.5" />
-                </span>
-                <span class="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
-                  {{ pin.device_name }}<template v-if="pin.label"> · {{ pin.label }}</template>
-                </span>
-              </button>
+                  <span
+                    class="grid h-7 w-7 place-items-center rounded-full border-2 text-white shadow-lg transition"
+                    :class="pinClasses(pin)"
+                  >
+                    <component :is="pinIcon(pin)" class="h-3.5 w-3.5" />
+                  </span>
+                  <span class="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
+                    {{ pin.device_name }}<template v-if="pin.label"> · {{ pin.label }}</template>
+                  </span>
+                </button>
+              </div>
+
+              <!-- Zoom controls -->
+              <div class="absolute bottom-2 right-2 flex flex-col gap-1">
+                <button class="grid h-8 w-8 place-items-center rounded-md border border-white/10 bg-ink/80 text-white transition hover:bg-ink" type="button" title="Приблизить" @click="zoomByButton(1.25)"><ZoomIn class="h-4 w-4" /></button>
+                <button class="grid h-8 w-8 place-items-center rounded-md border border-white/10 bg-ink/80 text-white transition hover:bg-ink" type="button" title="Отдалить" @click="zoomByButton(0.8)"><ZoomOut class="h-4 w-4" /></button>
+                <button class="grid h-8 w-8 place-items-center rounded-md border border-white/10 bg-ink/80 text-white transition hover:bg-ink" type="button" title="Сбросить вид" @click="resetView"><Maximize class="h-4 w-4" /></button>
+              </div>
             </div>
 
             <p class="mt-2 text-xs text-slate-500">
-              <template v-if="detail.is_owner">Перетащите маркер, чтобы изменить позицию. </template>
-              Маркеры показывают расположение устройств; сработавшее устройство подсвечивается.
+              Колесо/пинч — масштаб, перетаскивание — перемещение по плану.
+              <template v-if="detail.is_owner">Маркер перетаскивается для смены позиции. </template>
             </p>
 
             <!-- Placement list -->
@@ -240,6 +261,13 @@
         </section>
       </div>
     </template>
+
+    <PlanEditorModal
+      v-if="editorFile"
+      :file="editorFile"
+      @confirm="onEditorConfirm"
+      @close="editorFile = null"
+    />
   </div>
 </template>
 
@@ -253,12 +281,15 @@ import {
   Crosshair,
   DoorOpen,
   Droplets,
+  Maximize,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
   Upload,
-  X
+  X,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-vue-next'
 import type { ObjectDetail, ObjectListItem, PlaceableDevice, PlacementRead } from '~/types/api'
 import { getApiRequestErrorMessage } from '~/utils/apiClient'
@@ -285,15 +316,21 @@ const editDescription = ref('')
 const savingEdit = ref(false)
 
 const planEl = ref<HTMLElement | null>(null)
+const surfaceEl = ref<HTMLElement | null>(null)
 const planUrl = ref<string | null>(null)
+const editorFile = ref<File | null>(null)
 let planObjectUrl: string | null = null
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
+<<<<<<< HEAD
 <<<<<<< Updated upstream
 =======
 // ── Plan viewport (zoom + pan) ────────────────────────────────────────────────
 const DEFAULT_PLAN_ASPECT = '16 / 9'
 const planAspect = ref(DEFAULT_PLAN_ASPECT)
+=======
+// ── Plan viewport (zoom + pan) ────────────────────────────────────────────────
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 const viewScale = ref(1)
 const viewTx = ref(0)
 const viewTy = ref(0)
@@ -306,7 +343,10 @@ let pinchDist = 0
 let pinchScale0 = 1
 let pressStart: { x: number; y: number } | null = null
 
+<<<<<<< HEAD
 >>>>>>> Stashed changes
+=======
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 const selectedRoom = computed(() => detail.value?.rooms.find((room) => room.uuid === selectedRoomUuid.value) ?? null)
 
 async function loadDetail(silent = false): Promise<void> {
@@ -357,11 +397,15 @@ async function selectRoom(roomUuid: string): Promise<void> {
 async function loadPlan(): Promise<void> {
   revokePlan()
   planUrl.value = null
+<<<<<<< HEAD
 <<<<<<< Updated upstream
 =======
   planAspect.value = DEFAULT_PLAN_ASPECT
   resetView()
 >>>>>>> Stashed changes
+=======
+  resetView()
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
   const room = selectedRoom.value
   if (!room || !room.has_plan) {
     return
@@ -435,14 +479,22 @@ async function deleteRoom(): Promise<void> {
   }
 }
 
-async function onPlanFile(event: Event): Promise<void> {
+function onPlanFile(event: Event): void {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  if (!file || !selectedRoom.value) {
+  if (file && selectedRoom.value) {
+    editorFile.value = file
+  }
+  input.value = ''
+}
+
+async function onEditorConfirm(blob: Blob): Promise<void> {
+  editorFile.value = null
+  if (!selectedRoom.value) {
     return
   }
   const form = new FormData()
-  form.append('image', file)
+  form.append('image', blob, 'plan.jpg')
   busy.value = true
   error.value = ''
   try {
@@ -453,13 +505,18 @@ async function onPlanFile(event: Event): Promise<void> {
     error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить план.')
   } finally {
     busy.value = false
-    input.value = ''
   }
 }
 
 // ── Placements ───────────────────────────────────────────────────────────────
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+// Fraction (0..1) relative to the plan surface — its rect already reflects the
+// current zoom/pan transform, so this is correct at any scale and on touch.
 function fractionFromEvent(event: { clientX: number; clientY: number }): { x: number; y: number } | null {
-  const el = planEl.value
+  const el = surfaceEl.value
   if (!el) {
     return null
   }
@@ -473,11 +530,7 @@ function fractionFromEvent(event: { clientX: number; clientY: number }): { x: nu
   }
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
-
-async function onPlanClick(event: MouseEvent): Promise<void> {
+async function placeAt(event: { clientX: number; clientY: number }): Promise<void> {
   if (!placing.value || !deviceToPlace.value || !selectedRoom.value) {
     return
   }
@@ -490,8 +543,11 @@ async function onPlanClick(event: MouseEvent): Promise<void> {
   deviceToPlace.value = ''
 }
 
+<<<<<<< HEAD
 <<<<<<< Updated upstream
 =======
+=======
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 // ── Pan / zoom (mouse wheel, drag, pinch) ─────────────────────────────────────
 function stagePoint(event: { clientX: number; clientY: number }): { x: number; y: number } {
   const rect = planEl.value?.getBoundingClientRect()
@@ -536,6 +592,7 @@ function resetView(): void {
   viewTy.value = 0
 }
 
+<<<<<<< HEAD
 // Match the viewport to the plan's real aspect ratio so it fits without letterboxing.
 function onPlanImageLoad(event: Event): void {
   const img = event.target as HTMLImageElement
@@ -545,6 +602,8 @@ function onPlanImageLoad(event: Event): void {
   resetView()
 }
 
+=======
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 function onStagePointerDown(event: PointerEvent): void {
   viewPointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
   pressStart = { x: event.clientX, y: event.clientY }
@@ -610,7 +669,10 @@ function onStageWheel(event: WheelEvent): void {
   zoomTo(viewScale.value * (event.deltaY < 0 ? 1.1 : 0.9), point.x, point.y)
 }
 
+<<<<<<< HEAD
 >>>>>>> Stashed changes
+=======
+>>>>>>> 985b727c76671b46a8e67e8ec8ca1e1b098a56a4
 async function savePlacement(deviceUuid: string, x: number, y: number, label?: string | null): Promise<void> {
   if (!selectedRoom.value) {
     return
@@ -795,6 +857,9 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onPinPointerMove)
+  window.removeEventListener('pointermove', onStagePointerMove)
+  window.removeEventListener('pointerup', onStagePointerUp)
+  window.removeEventListener('pointercancel', onStagePointerUp)
   revokePlan()
   if (highlightTimer) {
     clearTimeout(highlightTimer)
