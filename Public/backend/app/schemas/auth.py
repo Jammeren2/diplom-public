@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+ThemeName = Literal["dark", "light", "sand", "indigo"]
 
 
 class UserRegisterRequest(BaseModel):
@@ -30,8 +33,13 @@ class UserRead(BaseModel):
     uuid: UUID
     username: str
     role: str
+    theme: str = "dark"
     is_active: bool
     created_at: datetime
+
+
+class ThemeUpdateRequest(BaseModel):
+    theme: ThemeName = Field(..., description="Dashboard colour theme")
 
 
 class TokenBundleResponse(BaseModel):

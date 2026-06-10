@@ -17,3 +17,9 @@ services:
     env_file: ".env"
     ports:
       - "${BACKEND_PORT:-3242}:8000"
+    volumes:
+      # Persist uploaded room plans and motion photos across redeploys.
+      - backend_storage:/app/storage
+
+volumes:
+  backend_storage:

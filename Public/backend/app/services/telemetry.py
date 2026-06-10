@@ -27,6 +27,7 @@ from app.schemas.telemetry import (
 from app.services.control import control_service
 from app.services.topology import topology_service
 from app.services.ws_manager import user_ws_manager
+from app.utils.storage import ensure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -220,7 +221,7 @@ class TelemetryService:
         mime = (content_type or "image/jpeg").split(";")[0].strip().lower()
         relative_path, absolute_path, filename = self._build_photo_path(device.uuid, mime)
 
-        os.makedirs(os.path.dirname(absolute_path), exist_ok=True)
+        ensure_directory(os.path.dirname(absolute_path))
         with open(absolute_path, "wb") as handle:
             handle.write(image_bytes)
 

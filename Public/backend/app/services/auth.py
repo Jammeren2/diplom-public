@@ -119,6 +119,12 @@ class AuthService:
             for item in rows
         ]
 
+    async def update_theme(self, session: AsyncSession, user: User, theme: str) -> UserRead:
+        user.theme = theme
+        await session.commit()
+        await session.refresh(user)
+        return UserRead.model_validate(user)
+
     async def revoke_user_session(self, session: AsyncSession, user: User, session_uuid: UUID) -> None:
         stmt = select(UserSession).where(
             UserSession.uuid == session_uuid,

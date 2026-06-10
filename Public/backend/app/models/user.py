@@ -21,6 +21,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, server_default="viewer")
+    theme: Mapped[str] = mapped_column(String(16), nullable=False, server_default="dark")
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

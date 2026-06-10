@@ -10,6 +10,7 @@ import {
   saveStoredAuth,
   shouldRefreshAccess
 } from '~/utils/authStorage'
+import { applyTheme, isTheme, loadStoredTheme, saveStoredTheme, type ThemeName } from '~/utils/theme'
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -17,7 +18,16 @@ export function useAuth() {
   const session = useState<StoredAuth | null>('auth-session', () => null)
   const initialized = useState<boolean>('auth-initialized', () => false)
   const pending = useState<boolean>('auth-pending', () => false)
+  const themeState = useState<ThemeName>('theme', () => loadStoredTheme())
   const client = useApiClient()
+
+  function syncThemeFromUser(user: { theme?: string } | null | undefined): void {
+    if (user && isTheme(user.theme)) {
+      applyTheme(user.theme)
+      saveStoredTheme(user.theme)
+      themeState.value = user.theme
+    }
+  }
 
   const isAuthenticated = computed(() => Boolean(session.value && isRefreshAlive(session.value)))
   const user = computed(() => session.value?.user ?? null)
@@ -40,6 +50,7 @@ export function useAuth() {
     }
 
     session.value = restored
+    syncThemeFromUser(restored.user)
     if (shouldRefreshAccess(restored)) {
       void refreshAccess()
     } else {
@@ -98,6 +109,7 @@ export function useAuth() {
 
     const currentUser = await client.request<UserRead>('/auth/me')
     session.value = replaceUser(session.value, currentUser)
+    syncThemeFromUser(currentUser)
     if (process.client) {
       saveStoredAuth(window.localStorage, session.value)
     }
@@ -123,6 +135,7 @@ export function useAuth() {
 
   function setSession(payload: UserAuthResponse): void {
     session.value = buildStoredAuth(payload)
+    syncThemeFromUser(payload.user)
     if (process.client) {
       saveStoredAuth(window.localStorage, session.value)
     }
