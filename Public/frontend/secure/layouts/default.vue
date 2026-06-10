@@ -46,6 +46,7 @@
           <BackendStatus />
 
           <div class="flex flex-wrap items-center gap-3">
+            <ThemeSwitcher />
             <div class="text-right">
               <p class="text-sm font-semibold text-white">{{ auth.user.value?.username }}</p>
               <p class="text-xs text-slate-400">access до {{ tokenTime }}</p>

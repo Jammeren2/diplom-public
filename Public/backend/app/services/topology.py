@@ -16,6 +16,7 @@ from app.database import utcnow
 from app.models.device import Device, UserDeviceAccess
 from app.models.topology import DevicePlacement, Room, SiteObject
 from app.models.user import User
+from app.utils.storage import ensure_directory
 from app.schemas.topology import (
     ObjectCreateRequest,
     ObjectDetail,
@@ -204,7 +205,7 @@ class TopologyService:
         safe_uuid = re.sub(r"[^0-9a-fA-F-]", "", str(room_uuid))
         relative_path = os.path.join("plans", f"{safe_uuid}{extension}").replace("\\", "/")
         absolute_path = os.path.join(settings.photo_storage_dir, "plans", f"{safe_uuid}{extension}")
-        os.makedirs(os.path.dirname(absolute_path), exist_ok=True)
+        ensure_directory(os.path.dirname(absolute_path))
         with open(absolute_path, "wb") as handle:
             handle.write(image_bytes)
 

@@ -18,4 +18,8 @@ services:
     ports:
       - "${BACKEND_PORT:-3242}:8000"
     volumes:
-      - //var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/2111/fs/app/storage/photos:/app/storage/photos
+      # Persist uploaded room plans and motion photos across redeploys.
+      - backend_storage:/app/storage
+
+volumes:
+  backend_storage:

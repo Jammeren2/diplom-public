@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from fastapi import FastAPI
 from fastapi.encoders import jsonable_encoder
@@ -15,6 +16,7 @@ from app.core.exceptions import ApiException
 from app.database import check_database_connection
 from app.schemas.common import ApiResponse, HealthPayload
 from app.utils.responses import api_response
+from app.utils.storage import ensure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,16 @@ def create_application() -> FastAPI:
     )
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
+
+    @app.on_event("startup")
+    async def _prepare_storage() -> None:
+        # Make sure the upload directories exist up front so the first plan/photo
+        # upload doesn't 500 on a fresh container.
+        for directory in (settings.photo_storage_dir, os.path.join(settings.photo_storage_dir, "plans")):
+            try:
+                ensure_directory(directory)
+            except Exception as exc:  # noqa: BLE001 - never block startup on storage prep
+                logger.warning("Could not prepare storage directory %s: %s", directory, exc)
 
     @app.exception_handler(ApiException)
     async def api_exception_handler(_, exc: ApiException) -> JSONResponse:

@@ -15,6 +15,7 @@ export interface UserRead {
   uuid: string
   username: string
   role: string
+  theme: string
   is_active: boolean
   created_at: string
 }

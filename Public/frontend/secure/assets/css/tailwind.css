@@ -3,8 +3,70 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  /* Default theme = dark (also applied when no data-theme is set yet). */
+  :root,
+  :root[data-theme='dark'] {
     color-scheme: dark;
+    --c-ink: 23 27 35;
+    --c-panel: 32 38 50;
+    --c-white: 255 255 255;
+    --c-slate-100: 241 245 249;
+    --c-slate-200: 226 232 240;
+    --c-slate-300: 203 213 225;
+    --c-slate-400: 148 163 184;
+    --c-slate-500: 100 116 139;
+    --c-brand: 0 184 86;
+    --c-accent: 116 25 130;
+    --c-muted: 141 152 168;
+    --c-on-brand: 23 27 35;
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: light;
+    --c-ink: 244 246 250;
+    --c-panel: 255 255 255;
+    --c-white: 15 23 42;
+    --c-slate-100: 30 41 59;
+    --c-slate-200: 51 65 85;
+    --c-slate-300: 71 85 105;
+    --c-slate-400: 100 116 139;
+    --c-slate-500: 148 163 184;
+    --c-brand: 0 150 70;
+    --c-accent: 124 58 173;
+    --c-muted: 100 116 139;
+    --c-on-brand: 255 255 255;
+  }
+
+  :root[data-theme='sand'] {
+    color-scheme: light;
+    --c-ink: 235 226 208;
+    --c-panel: 249 243 231;
+    --c-white: 59 47 30;
+    --c-slate-100: 74 60 40;
+    --c-slate-200: 92 75 52;
+    --c-slate-300: 112 92 66;
+    --c-slate-400: 138 116 86;
+    --c-slate-500: 165 143 112;
+    --c-brand: 173 99 41;
+    --c-accent: 138 80 120;
+    --c-muted: 138 116 86;
+    --c-on-brand: 255 255 255;
+  }
+
+  :root[data-theme='indigo'] {
+    color-scheme: dark;
+    --c-ink: 15 23 42;
+    --c-panel: 30 41 59;
+    --c-white: 248 250 252;
+    --c-slate-100: 241 245 249;
+    --c-slate-200: 226 232 240;
+    --c-slate-300: 203 213 225;
+    --c-slate-400: 148 163 184;
+    --c-slate-500: 100 116 139;
+    --c-brand: 99 102 241;
+    --c-accent: 217 70 239;
+    --c-muted: 148 163 184;
+    --c-on-brand: 255 255 255;
   }
 
   body {
@@ -36,7 +98,8 @@
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-ink transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-60;
+    color: rgb(var(--c-on-brand));
   }
 
   .btn-secondary {

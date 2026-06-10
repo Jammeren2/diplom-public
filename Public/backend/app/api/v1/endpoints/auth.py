@@ -9,6 +9,7 @@ from app.api.deps import AuthContext, get_auth_context, get_current_user, get_db
 from app.schemas.auth import (
     CurrentSessionRequest,
     RefreshTokenRequest,
+    ThemeUpdateRequest,
     TokenBundleResponse,
     UserAuthResponse,
     UserLoginRequest,
@@ -84,6 +85,20 @@ async def logout_user(
 async def get_me(current_user=Depends(get_current_user)) -> dict:
     user = UserRead.model_validate(current_user)
     return api_response("ok", "Current user loaded", user.model_dump())
+
+
+@router.patch(
+    "/me/theme",
+    response_model=ApiResponse[UserRead],
+    summary="Update current user's dashboard theme",
+)
+async def update_my_theme(
+    payload: ThemeUpdateRequest,
+    session: AsyncSession = Depends(get_db_session),
+    current_user=Depends(get_current_user),
+) -> dict:
+    user = await auth_service.update_theme(session, current_user, payload.theme)
+    return api_response("ok", "Theme updated", user.model_dump())
 
 
 @router.get(

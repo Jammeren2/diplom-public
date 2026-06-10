@@ -6,13 +6,37 @@
           <ArrowLeft class="h-4 w-4" />
           К объектам
         </NuxtLink>
-        <div class="mt-3 flex flex-wrap items-center gap-3">
-          <h1 class="text-3xl font-semibold text-white">{{ detail?.name ?? 'Объект' }}</h1>
-          <StatusPill v-if="detail" :tone="detail.is_owner ? 'green' : 'purple'">
-            {{ detail.is_owner ? 'владелец' : `доступ от ${detail.owner_username ?? '—'}` }}
-          </StatusPill>
-        </div>
-        <p v-if="detail?.description" class="mt-1 max-w-2xl text-sm text-slate-400">{{ detail.description }}</p>
+        <template v-if="!editing">
+          <div class="mt-3 flex flex-wrap items-center gap-3">
+            <h1 class="text-3xl font-semibold text-white">{{ detail?.name ?? 'Объект' }}</h1>
+            <StatusPill v-if="detail" :tone="detail.is_owner ? 'green' : 'purple'">
+              {{ detail.is_owner ? 'владелец' : `доступ от ${detail.owner_username ?? '—'}` }}
+            </StatusPill>
+            <button
+              v-if="detail?.is_owner"
+              class="rounded p-1 text-slate-400 hover:text-white"
+              type="button"
+              title="Редактировать объект"
+              @click="startEdit"
+            >
+              <Pencil class="h-4 w-4" />
+            </button>
+          </div>
+          <p v-if="detail?.description" class="mt-1 max-w-2xl text-sm text-slate-400">{{ detail.description }}</p>
+        </template>
+        <form v-else class="mt-3 max-w-xl space-y-2" @submit.prevent="saveEdit">
+          <input v-model.trim="editName" class="field" placeholder="Название объекта" required type="text" />
+          <textarea v-model.trim="editDescription" class="field" rows="2" placeholder="Описание (необязательно)"></textarea>
+          <div class="flex gap-2">
+            <button class="btn-primary px-3 py-1.5 text-sm" type="submit" :disabled="savingEdit || !editName">
+              <Check class="h-4 w-4" />
+              Сохранить
+            </button>
+            <button class="btn-secondary px-3 py-1.5 text-sm" type="button" @click="editing = false">
+              Отмена
+            </button>
+          </div>
+        </form>
       </div>
       <div class="flex flex-wrap gap-3">
         <button v-if="detail?.is_owner" class="btn-danger" type="button" :disabled="busy" @click="deleteObject">
@@ -204,6 +228,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  Check,
   Cpu,
   Crosshair,
   DoorOpen,
@@ -215,7 +240,7 @@ import {
   Upload,
   X
 } from 'lucide-vue-next'
-import type { ObjectDetail, PlaceableDevice, PlacementRead } from '~/types/api'
+import type { ObjectDetail, ObjectListItem, PlaceableDevice, PlacementRead } from '~/types/api'
 import { getApiRequestErrorMessage } from '~/utils/apiClient'
 
 const route = useRoute()
@@ -234,6 +259,10 @@ const creatingRoom = ref(false)
 const deviceToPlace = ref('')
 const placing = ref(false)
 const highlightedDeviceUuid = ref<string | null>(null)
+const editing = ref(false)
+const editName = ref('')
+const editDescription = ref('')
+const savingEdit = ref(false)
 
 const planEl = ref<HTMLElement | null>(null)
 const planUrl = ref<string | null>(null)
@@ -488,6 +517,35 @@ async function onPinPointerUp(event: PointerEvent): Promise<void> {
   }
   const fraction = fractionFromEvent(event) ?? { x: pin.pos_x, y: pin.pos_y }
   await savePlacement(pin.device_uuid, fraction.x, fraction.y, pin.label)
+}
+
+function startEdit(): void {
+  if (!detail.value) {
+    return
+  }
+  editName.value = detail.value.name
+  editDescription.value = detail.value.description ?? ''
+  editing.value = true
+}
+
+async function saveEdit(): Promise<void> {
+  if (!detail.value || !editName.value) {
+    return
+  }
+  savingEdit.value = true
+  error.value = ''
+  try {
+    const updated = await api.request<ObjectListItem>(`/objects/${objectUuid.value}`, {
+      method: 'PATCH',
+      body: { name: editName.value, description: editDescription.value || null }
+    })
+    detail.value = { ...detail.value, name: updated.name, description: updated.description }
+    editing.value = false
+  } catch (caught) {
+    error.value = getApiRequestErrorMessage(caught, 'Не удалось сохранить объект.')
+  } finally {
+    savingEdit.value = false
+  }
 }
 
 async function deleteObject(): Promise<void> {
