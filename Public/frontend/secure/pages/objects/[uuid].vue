@@ -147,6 +147,7 @@
             <!-- Plan canvas -->
             <div
               ref="planEl"
+<<<<<<< Updated upstream
               class="relative overflow-hidden rounded-lg border border-white/10 bg-[#0d1117] select-none"
               :class="{ 'cursor-crosshair': placing }"
               @click="onPlanClick"
@@ -159,6 +160,25 @@
                 alt="План помещения"
               />
               <div v-else class="plan-grid" style="aspect-ratio: 16 / 9"></div>
+=======
+              class="relative w-full touch-none select-none overflow-hidden rounded-lg border border-white/10 bg-[#0d1117]"
+              :class="placing ? 'cursor-crosshair' : 'cursor-grab'"
+              :style="{ aspectRatio: planAspect }"
+              @pointerdown="onStagePointerDown"
+              @wheel.prevent="onStageWheel"
+            >
+              <div class="absolute left-0 top-0 w-full origin-top-left will-change-transform" :style="contentStyle">
+                <img
+                  v-if="planUrl"
+                  ref="surfaceEl"
+                  :src="planUrl"
+                  class="pointer-events-none block w-full select-none"
+                  draggable="false"
+                  alt="План помещения"
+                  @load="onPlanImageLoad"
+                />
+                <div v-else ref="surfaceEl" class="plan-grid w-full" style="aspect-ratio: 16 / 9"></div>
+>>>>>>> Stashed changes
 
               <button
                 v-for="pin in selectedRoom.placements"
@@ -269,6 +289,24 @@ const planUrl = ref<string | null>(null)
 let planObjectUrl: string | null = null
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
+<<<<<<< Updated upstream
+=======
+// ── Plan viewport (zoom + pan) ────────────────────────────────────────────────
+const DEFAULT_PLAN_ASPECT = '16 / 9'
+const planAspect = ref(DEFAULT_PLAN_ASPECT)
+const viewScale = ref(1)
+const viewTx = ref(0)
+const viewTy = ref(0)
+const contentStyle = computed(() => ({
+  transform: `translate(${viewTx.value}px, ${viewTy.value}px) scale(${viewScale.value})`
+}))
+const viewPointers = new Map<number, { x: number; y: number }>()
+let panLast: { x: number; y: number } | null = null
+let pinchDist = 0
+let pinchScale0 = 1
+let pressStart: { x: number; y: number } | null = null
+
+>>>>>>> Stashed changes
 const selectedRoom = computed(() => detail.value?.rooms.find((room) => room.uuid === selectedRoomUuid.value) ?? null)
 
 async function loadDetail(silent = false): Promise<void> {
@@ -319,6 +357,11 @@ async function selectRoom(roomUuid: string): Promise<void> {
 async function loadPlan(): Promise<void> {
   revokePlan()
   planUrl.value = null
+<<<<<<< Updated upstream
+=======
+  planAspect.value = DEFAULT_PLAN_ASPECT
+  resetView()
+>>>>>>> Stashed changes
   const room = selectedRoom.value
   if (!room || !room.has_plan) {
     return
@@ -447,6 +490,127 @@ async function onPlanClick(event: MouseEvent): Promise<void> {
   deviceToPlace.value = ''
 }
 
+<<<<<<< Updated upstream
+=======
+// ── Pan / zoom (mouse wheel, drag, pinch) ─────────────────────────────────────
+function stagePoint(event: { clientX: number; clientY: number }): { x: number; y: number } {
+  const rect = planEl.value?.getBoundingClientRect()
+  return rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : { x: 0, y: 0 }
+}
+
+function dist(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+function clampView(): void {
+  const stage = planEl.value
+  const surface = surfaceEl.value
+  if (!stage || !surface) {
+    return
+  }
+  const contentW = surface.offsetWidth * viewScale.value
+  const contentH = surface.offsetHeight * viewScale.value
+  viewTx.value = clamp(viewTx.value, Math.min(0, stage.clientWidth - contentW), 0)
+  viewTy.value = clamp(viewTy.value, Math.min(0, stage.clientHeight - contentH), 0)
+}
+
+function zoomTo(nextScale: number, cx: number, cy: number): void {
+  const next = clamp(nextScale, 1, 6)
+  const ratio = next / viewScale.value
+  viewTx.value = cx - (cx - viewTx.value) * ratio
+  viewTy.value = cy - (cy - viewTy.value) * ratio
+  viewScale.value = next
+  clampView()
+}
+
+function zoomByButton(factor: number): void {
+  const stage = planEl.value
+  if (stage) {
+    zoomTo(viewScale.value * factor, stage.clientWidth / 2, stage.clientHeight / 2)
+  }
+}
+
+function resetView(): void {
+  viewScale.value = 1
+  viewTx.value = 0
+  viewTy.value = 0
+}
+
+// Match the viewport to the plan's real aspect ratio so it fits without letterboxing.
+function onPlanImageLoad(event: Event): void {
+  const img = event.target as HTMLImageElement
+  if (img.naturalWidth && img.naturalHeight) {
+    planAspect.value = `${img.naturalWidth} / ${img.naturalHeight}`
+  }
+  resetView()
+}
+
+function onStagePointerDown(event: PointerEvent): void {
+  viewPointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+  pressStart = { x: event.clientX, y: event.clientY }
+  if (viewPointers.size === 2) {
+    const [a, b] = [...viewPointers.values()]
+    pinchDist = dist(a, b)
+    pinchScale0 = viewScale.value
+    panLast = null
+  } else {
+    panLast = { x: event.clientX, y: event.clientY }
+  }
+  window.addEventListener('pointermove', onStagePointerMove)
+  window.addEventListener('pointerup', onStagePointerUp)
+  window.addEventListener('pointercancel', onStagePointerUp)
+}
+
+function onStagePointerMove(event: PointerEvent): void {
+  if (!viewPointers.has(event.pointerId)) {
+    return
+  }
+  viewPointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+  if (viewPointers.size >= 2 && pinchDist > 0) {
+    const [a, b] = [...viewPointers.values()]
+    const mid = stagePoint({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 })
+    zoomTo(pinchScale0 * (dist(a, b) / pinchDist), mid.x, mid.y)
+    return
+  }
+
+  if (panLast && !placing.value) {
+    viewTx.value += event.clientX - panLast.x
+    viewTy.value += event.clientY - panLast.y
+    panLast = { x: event.clientX, y: event.clientY }
+    clampView()
+  }
+}
+
+async function onStagePointerUp(event: PointerEvent): Promise<void> {
+  const start = pressStart
+  viewPointers.delete(event.pointerId)
+  if (viewPointers.size === 1) {
+    const remaining = [...viewPointers.values()][0]
+    panLast = { x: remaining.x, y: remaining.y }
+    pinchDist = 0
+    return
+  }
+  if (viewPointers.size === 0) {
+    panLast = null
+    pinchDist = 0
+    pressStart = null
+    window.removeEventListener('pointermove', onStagePointerMove)
+    window.removeEventListener('pointerup', onStagePointerUp)
+    window.removeEventListener('pointercancel', onStagePointerUp)
+    // A tap (negligible movement) in placing mode drops the pin.
+    if (placing.value && start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) {
+      await placeAt(event)
+    }
+  }
+}
+
+function onStageWheel(event: WheelEvent): void {
+  const point = stagePoint(event)
+  zoomTo(viewScale.value * (event.deltaY < 0 ? 1.1 : 0.9), point.x, point.y)
+}
+
+>>>>>>> Stashed changes
 async function savePlacement(deviceUuid: string, x: number, y: number, label?: string | null): Promise<void> {
   if (!selectedRoom.value) {
     return
