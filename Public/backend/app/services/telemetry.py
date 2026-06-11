@@ -255,12 +255,31 @@ class TelemetryService:
 
         await session.commit()
         await session.refresh(photo)
+
+        if trigger != "manual":
+            await self._broadcast_alert(
+                session,
+                device,
+                kind="motion",
+                severity=trigger,
+                description=self._motion_description(trigger, distance_cm),
+                recorded_at=recorded_at,
+                extra={"distance_cm": distance_cm, "photo_id": photo.id},
+            )
+
         return PhotoAccepted(
             device_uuid=device.uuid,
             photo_id=photo.id,
             recorded_at=recorded_at,
             stored_on_sd=stored_on_sd,
         )
+
+    @staticmethod
+    def _motion_description(trigger: str, distance_cm: float | None) -> str:
+        base = "Тревога: движение" if trigger == "alarm" else "Обнаружено движение"
+        if distance_cm is not None:
+            base += f" на {distance_cm:g} см"
+        return base
 
     async def record_motion_distance(
         self,

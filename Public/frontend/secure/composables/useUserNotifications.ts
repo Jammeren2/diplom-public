@@ -3,7 +3,7 @@ import type { StoredAuth } from '~/types/auth'
 
 export interface AlertToast {
   id: number
-  kind: 'impact' | 'leak'
+  kind: 'impact' | 'leak' | 'motion'
   deviceUuid: string
   deviceName: string
   severity: string
@@ -56,7 +56,7 @@ export function useUserNotifications() {
     const id = ++toastSeq
     const toast: AlertToast = {
       id,
-      kind: message.kind === 'leak' ? 'leak' : 'impact',
+      kind: message.kind === 'leak' ? 'leak' : message.kind === 'motion' ? 'motion' : 'impact',
       deviceUuid: message.device_uuid ?? '',
       deviceName: message.device_name ?? 'Устройство',
       severity: message.severity ?? '',
@@ -71,7 +71,7 @@ export function useUserNotifications() {
   }
 
   function isCritical(toast: AlertToast): boolean {
-    return toast.kind === 'leak' || toast.severity === 'strong'
+    return toast.kind === 'leak' || toast.severity === 'strong' || toast.severity === 'alarm'
   }
 
   function playAlert(critical: boolean): void {
