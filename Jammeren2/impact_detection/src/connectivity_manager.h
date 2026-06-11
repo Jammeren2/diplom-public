@@ -3,9 +3,9 @@
 #include <Arduino.h>
 
 #include <ArduinoJson.h>
-#include <ESP8266HTTPClient.h>
-#include <ESP8266WiFi.h>
-#include <WiFiClientSecureBearSSL.h>
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <WiFiManager.h>
 
 #include "device_config.h"
@@ -45,15 +45,14 @@ class ConnectivityManager {
   DeviceConfig *m_config = nullptr;
   ConnectivityEvents *m_events = nullptr;
 
-  WiFiClient m_plainClient;
-  BearSSL::WiFiClientSecure m_tlsClient;
-  BearSSL::Session m_tlsSession;
   WiFiManager m_wifiManager;
 
   char m_portalApiBaseUrl[kApiBaseUrlLength] = "";
   WiFiManagerParameter m_apiBaseUrlParameter;
 
   uint32_t m_wifiAttemptStartedAtMs = 0;
+  size_t m_defaultNetworkIndex = 0;
+  bool m_triedSaved = false;
   int m_lastStatusCode = 0;
 
   bool m_wifiPortalActive = false;

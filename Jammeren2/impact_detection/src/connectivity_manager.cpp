@@ -6,6 +6,26 @@ constexpr char kConfigPortalSsid[] = "ImpactDetector";
 constexpr uint32_t kWifiReconnectTimeoutMs = 15000;
 constexpr uint16_t kHttpTimeoutMs = 10000;
 
+// Default Wi-Fi networks tried (in order) on a device without an NVS-saved network.
+// Each one gets kWifiReconnectTimeoutMs to associate; if none succeed the device falls
+// back to the WiFiManager portal. Add/edit entries here to change the defaults.
+struct WifiCredential {
+  const char *ssid;
+  const char *password;
+};
+
+constexpr WifiCredential kDefaultNetworks[] = {
+    {"diplom", "CHANGE_ME"},
+    {"WIFI_SSID", "CHANGE_ME"},
+};
+constexpr size_t kDefaultNetworkCount = sizeof(kDefaultNetworks) / sizeof(kDefaultNetworks[0]);
+
+// 24-bit stable id derived from the eFuse MAC, the ESP32 analogue of the ESP8266
+// ESP.getChipId().
+uint32_t chipId() {
+  return static_cast<uint32_t>(ESP.getEfuseMac() & 0xFFFFFFULL);
+}
+
 }  // namespace
 
 ConnectivityManager *ConnectivityManager::s_instance = nullptr;
@@ -20,11 +40,11 @@ void ConnectivityManager::begin(DeviceConfig &config, ConnectivityEvents &events
 
   sanitizeConfig(*m_config);
 
-  if (WiFi.SSID().length() == 0) {
-    startWifiPortal();
-  } else {
-    beginWifiConnectAttempt();
-  }
+  // Always try to connect first (saved network, or the compiled-in default), and only
+  // fall back to the portal if that attempt times out in handleWifi(). The portal is
+  // never raised up front, so a device with valid default credentials joins Wi-Fi on
+  // its own without anyone touching the captive portal.
+  beginWifiConnectAttempt();
 }
 
 void ConnectivityManager::loop() {
@@ -95,17 +115,53 @@ void ConnectivityManager::startWifiPortal() {
 
 void ConnectivityManager::beginWifiConnectAttempt() {
   WiFi.mode(WIFI_STA);
-  const String hostname = String("impact-") + String(ESP.getChipId(), HEX);
-  WiFi.hostname(hostname);
-  WiFi.begin();
+  const String hostname = String("impact-") + String(chipId(), HEX);
+  WiFi.setHostname(hostname.c_str());
+
+  // Work around a common ESP32-C3 (Arduino core 2.x) failure mode where the station
+  // gets stuck re-authenticating (Reason 2 AUTH_EXPIRE) on an otherwise reachable AP:
+  //  - drop any lingering association before re-issuing begin();
+  //  - keep the radio fully awake (modem sleep can corrupt the 4-way handshake);
+  //  - lower the minimum accepted security so WPA/WPA2-mixed APs are not rejected.
+  WiFi.disconnect(false, false);
+  WiFi.setSleep(false);
+  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+  // ESP32-C3 Super Mini boards have a weak/dirty RF front-end; at full TX power the
+  // association flaps with intermittent AUTH_EXPIRE even on a strong AP. Lowering TX
+  // power is the well-known stability fix for this board.
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+
+  // Try the compiled-in defaults first (authoritative known-good credentials), then
+  // any network saved in NVS, then fall back to the portal. Defaults go first so a
+  // stale/wrong password left in NVS by a previous portal session cannot mask them.
+  if (m_defaultNetworkIndex < kDefaultNetworkCount) {
+    const WifiCredential &network = kDefaultNetworks[m_defaultNetworkIndex];
+    ++m_defaultNetworkIndex;
+    WiFi.begin(network.ssid, network.password);
+    Serial.print(F("Attempting Wi-Fi connection (default network "));
+    Serial.print(network.ssid);
+    Serial.println(F(")"));
+  } else if (!m_triedSaved && m_wifiManager.getWiFiIsSaved()) {
+    m_triedSaved = true;
+    WiFi.begin();  // reconnect using the credentials stored in NVS
+    Serial.println(F("Attempting Wi-Fi connection (saved network)"));
+  } else {
+    // Every default and the saved network exhausted -> fall back to the portal.
+    startWifiPortal();
+    return;
+  }
+
   m_wifiAttemptStartedAtMs = millis();
   m_wifiConnected = false;
-  Serial.println(F("Attempting Wi-Fi connection"));
 }
 
 void ConnectivityManager::onWifiConnected() {
   m_wifiConnected = true;
   m_wifiAttemptStartedAtMs = 0;
+  // Reset the attempt cursor so a future disconnect retries saved -> defaults -> portal
+  // from the top instead of jumping straight to the portal.
+  m_triedSaved = false;
+  m_defaultNetworkIndex = 0;
   Serial.print(F("Wi-Fi connected: "));
   Serial.println(WiFi.localIP());
 }
@@ -149,18 +205,15 @@ void ConnectivityManager::handleWifi() {
 
   onWifiDisconnected();
 
-  if (WiFi.SSID().length() == 0) {
-    startWifiPortal();
-    return;
-  }
-
   if (m_wifiAttemptStartedAtMs == 0) {
     beginWifiConnectAttempt();
     return;
   }
 
   if (millis() - m_wifiAttemptStartedAtMs >= kWifiReconnectTimeoutMs) {
-    startWifiPortal();
+    // Current attempt timed out: move on to the next default network, or to the
+    // portal once the list is exhausted.
+    beginWifiConnectAttempt();
   }
 }
 
@@ -186,37 +239,35 @@ bool ConnectivityManager::requestJson(const char *method, const char *path, Json
     return false;
   }
 
-  HTTPClient *http = new HTTPClient();
-  if (!http) {
-    Serial.println(F("HTTP allocation failed"));
-    return false;
-  }
-
-  http->setTimeout(kHttpTimeoutMs);
-  // Keep the connection alive between requests so back-to-back impacts reuse the
-  // open socket instead of opening (and TLS-handshaking) a fresh one each time.
-  http->setReuse(true);
-
+  // Use a fresh client per request (the proven AirSensors pattern). A reused TLS
+  // client leaves a stale socket behind and the next connect fails with
+  // "Bad file number" / connection refused. The FreeRTOS split already keeps the
+  // buzzer/LED smooth, so paying for a fresh handshake each time is fine here.
   const bool useTls = url.startsWith("https://");
-  bool beginOk = false;
+  WiFiClientSecure tlsClient;
+  WiFiClient plainClient;
+  WiFiClient *client;
   if (useTls) {
-    m_tlsClient.setBufferSizes(512, 512);
-    m_tlsClient.setTimeout(kHttpTimeoutMs);
-    m_tlsClient.setInsecure();
-    // Resume the TLS session across requests: the first handshake pays the full
-    // ~1-4 s cost on ESP8266, every subsequent one is an abbreviated handshake
-    // (~100-300 ms). This is what stops the next impact from waiting seconds on
-    // the previous request's send.
-    m_tlsClient.setSession(&m_tlsSession);
-    beginOk = http->begin(m_tlsClient, url);
+    // Skip certificate validation (the backend uses a self-managed cert in this
+    // project), exactly as the AirSensors firmware does against the same server.
+    tlsClient.setInsecure();
+    // Bound the TLS handshake. The default is 120 s, so on a network where the path
+    // to the backend stalls mid-handshake (CGNAT, transparent proxy, odd routing) the
+    // network task would block for ~2 minutes and the device looks frozen. A short
+    // handshake timeout makes such a request fail fast and retry.
+    tlsClient.setHandshakeTimeout(8);
+    client = &tlsClient;
   } else {
-    m_plainClient.setTimeout(kHttpTimeoutMs);
-    beginOk = http->begin(m_plainClient, url);
+    client = &plainClient;
   }
 
-  if (!beginOk) {
+  HTTPClient http;
+  http.setConnectTimeout(kHttpTimeoutMs);
+  http.setTimeout(kHttpTimeoutMs);
+  http.setReuse(false);
+
+  if (!http.begin(*client, url)) {
     Serial.println(F("HTTP begin failed"));
-    delete http;
     return false;
   }
 
@@ -225,13 +276,13 @@ bool ConnectivityManager::requestJson(const char *method, const char *path, Json
 
   if (isGet) {
     if (m_config->accessToken[0] != '\0') {
-      http->addHeader("Authorization", String("Bearer ") + m_config->accessToken);
+      http.addHeader("Authorization", String("Bearer ") + m_config->accessToken);
     }
-    statusCode = http->GET();
+    statusCode = http.GET();
   } else if (isPost) {
-    http->addHeader("Content-Type", "application/json");
+    http.addHeader("Content-Type", "application/json");
     if (m_config->accessToken[0] != '\0') {
-      http->addHeader("Authorization", String("Bearer ") + m_config->accessToken);
+      http.addHeader("Authorization", String("Bearer ") + m_config->accessToken);
     }
 
     String payload;
@@ -239,14 +290,13 @@ bool ConnectivityManager::requestJson(const char *method, const char *path, Json
       payload.reserve(kPayloadLength);
       serializeJson(*request, payload);
     }
-    statusCode = http->POST(payload);
+    statusCode = http.POST(payload);
   }
 
   if (statusCode > 0 && response) {
-    responseBody = http->getString();
+    responseBody = http.getString();
   }
-  http->end();
-  delete http;
+  http.end();
   m_lastStatusCode = statusCode;
 
   if (statusCode < 200 || statusCode >= 300) {

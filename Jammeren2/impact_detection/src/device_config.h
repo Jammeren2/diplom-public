@@ -13,11 +13,17 @@ constexpr uint16_t kDefaultImuFreqHz = 400;
 constexpr float kDefaultLightThresholdG = 0.55f;
 constexpr float kDefaultStrongThresholdG = 2.0f;
 
+// Pre-provisioned device identity. The device skips registration and authenticates
+// with this UUID + hardware hash, so both must match the backend record for this
+// device (the server returns 409 if the hardware hash does not match).
+constexpr char kDefaultUuid[] = "d038780a-7fc3-4dbb-aead-94069d3bce3c";
+constexpr char kDeviceHardwareHash[] = "v2:ImpactDetector:5D9A44";
+
 struct DeviceConfig {
   char apiBaseUrl[kApiBaseUrlLength] = "https://diplom.example.com/api/v1";
-  char uuid[kUuidLength] = "";
+  char uuid[kUuidLength] = "d038780a-7fc3-4dbb-aead-94069d3bce3c";
   char accessToken[kAccessTokenLength] = "";
-  char registeredHardwareHash[kHardwareHashLength] = "";
+  char registeredHardwareHash[kHardwareHashLength] = "v2:ImpactDetector:5D9A44";
   uint16_t imuFreqHz = kDefaultImuFreqHz;
   float lightThresholdG = kDefaultLightThresholdG;
   float strongThresholdG = kDefaultStrongThresholdG;
