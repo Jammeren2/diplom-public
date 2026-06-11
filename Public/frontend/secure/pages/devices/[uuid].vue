@@ -191,8 +191,6 @@
                 v-for="photo in photos.slice(0, 6)"
                 :key="photo.id"
                 :photo="photo"
-                :loading="photoViewLoading === photo.id"
-                @view="viewPhoto(photo)"
               />
             </div>
           </section>
@@ -475,8 +473,6 @@
             v-for="photo in photos"
             :key="photo.id"
             :photo="photo"
-            :loading="photoViewLoading === photo.id"
-            @view="viewPhoto(photo)"
           />
         </div>
       </section>
@@ -762,7 +758,6 @@ const loading = ref(false)
 const historyLoading = ref(false)
 const savingConfig = ref(false)
 const irSendLoading = ref(false)
-const photoViewLoading = ref<number | null>(null)
 const shareLoading = ref(false)
 const deletingDevice = ref(false)
 const error = ref('')
@@ -1156,30 +1151,6 @@ async function sendIrCommand(command: string, temperature?: number): Promise<voi
     error.value = getApiRequestErrorMessage(caught, 'Не удалось отправить ИК команду.')
   } finally {
     irSendLoading.value = false
-  }
-}
-
-async function viewPhoto(photo: MotionPhotoRead): Promise<void> {
-  if (photoViewLoading.value === photo.id) return
-  photoViewLoading.value = photo.id
-  error.value = ''
-  try {
-    const blobUrl = await api.fetchBlobUrl(`/devices/${deviceUuid.value}/photos/${photo.id}/file`)
-    const win = window.open('', '_blank')
-    if (win) {
-      win.document.write(`<img src="${blobUrl}" style="max-width:100%;background:#000" alt="photo ${photo.id}" />`)
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
-    } else {
-      const link = document.createElement('a')
-      link.href = blobUrl
-      link.download = photo.image_filename ?? `photo_${photo.id}.jpg`
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 3_000)
-    }
-  } catch (caught) {
-    error.value = getApiRequestErrorMessage(caught, 'Не удалось загрузить фото.')
-  } finally {
-    photoViewLoading.value = null
   }
 }
 

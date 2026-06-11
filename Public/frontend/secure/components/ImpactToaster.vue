@@ -11,7 +11,7 @@
           @click="notifications.dismiss(toast.id)"
         >
           <div class="flex items-start gap-3">
-            <component :is="toast.kind === 'leak' ? Droplets : (toast.severity === 'strong' ? AlertTriangle : Activity)" class="mt-0.5 h-5 w-5 shrink-0" />
+            <component :is="toastIcon(toast)" class="mt-0.5 h-5 w-5 shrink-0" />
             <div class="min-w-0 flex-1">
               <div class="flex items-center justify-between gap-2">
                 <p class="text-sm font-semibold">{{ toast.description }}</p>
@@ -39,15 +39,30 @@
 </template>
 
 <script setup lang="ts">
-import { Activity, AlertTriangle, Droplets, MapPin, X } from 'lucide-vue-next'
+import { Activity, AlertTriangle, Camera, Droplets, MapPin, X } from 'lucide-vue-next'
 import type { AlertLocation } from '~/types/api'
 import type { AlertToast } from '~/composables/useUserNotifications'
 
 const notifications = useUserNotifications()
 
+function toastIcon(toast: AlertToast) {
+  if (toast.kind === 'leak') {
+    return Droplets
+  }
+  if (toast.kind === 'motion') {
+    return Camera
+  }
+  return toast.severity === 'strong' ? AlertTriangle : Activity
+}
+
 function toneClasses(toast: AlertToast): string {
   if (toast.kind === 'leak') {
     return 'border-sky-400/40 bg-sky-500/20 text-sky-100'
+  }
+  if (toast.kind === 'motion') {
+    return toast.severity === 'alarm'
+      ? 'border-red-400/40 bg-red-500/20 text-red-100'
+      : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-100'
   }
   return toast.severity === 'strong'
     ? 'border-red-400/40 bg-red-500/20 text-red-100'
