@@ -146,7 +146,7 @@ bool BackendClient::fetchRemoteConfig(DeviceConfig &config) {
     return false;
   }
 
-  DynamicJsonDocument response(2048);
+  DynamicJsonDocument response(3072);
   const DeserializationError error = deserializeJson(response, responseBody);
   if (error) {
     m_lastError = String("config json: ") + error.c_str();
@@ -189,6 +189,12 @@ bool BackendClient::fetchRemoteConfig(DeviceConfig &config) {
   }
   if (configuration.containsKey("buzzer_enabled")) {
     config.buzzerEnabled = configuration["buzzer_enabled"].as<bool>();
+  }
+  if (configuration.containsKey("alert_co2_enabled")) {
+    config.co2AlarmEnabled = configuration["alert_co2_enabled"].as<bool>();
+  }
+  if (configuration.containsKey("alert_co2_weak")) {
+    config.co2AlarmPpm = configuration["alert_co2_weak"].as<uint16_t>();
   }
 
   sanitizeConfig(config);

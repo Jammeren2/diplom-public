@@ -14,13 +14,20 @@ constexpr uint8_t kBmeSclPin = D5;
 constexpr uint32_t kRegisterRetryIntervalMs = 10000;
 constexpr uint32_t kAuthRetryIntervalMs = 10000;
 constexpr uint32_t kStatusLogIntervalMs = 5000;
-constexpr uint32_t kAlarmCooldownMs = 5000;
 constexpr uint32_t kAlarmPulseMs = 350;
 constexpr uint16_t kBuzzerToneHz = 2000;
 constexpr uint32_t kSensorInitRetryMs = 30000;
 
-constexpr float kHighTemperatureC = 30.0f;
-constexpr float kHighHumidityPct = 80.0f;
+// CO2 alarm pattern "пи пи пи — пи — пи — пи — пи пи пи": durations in ms,
+// alternating beep/pause, starting with a beep (even index = beep).
+constexpr uint16_t kCo2AlarmPattern[] = {
+    150, 150, 150, 150, 150, 450,  // пи пи пи
+    150, 450, 150, 450, 150, 450,  // пи — пи — пи —
+    150, 150, 150, 150, 150,       // пи пи пи
+};
+constexpr size_t kCo2AlarmPatternLength = sizeof(kCo2AlarmPattern) / sizeof(kCo2AlarmPattern[0]);
+// While CO2 stays above the threshold the pattern is repeated at this interval.
+constexpr uint32_t kCo2AlarmRepeatMs = 30000;
 constexpr uint8_t kBmePrimaryAddress = 0x76;
 constexpr uint8_t kBmeSecondaryAddress = 0x77;
 constexpr uint8_t kScd30Address = 0x61;
@@ -92,7 +99,7 @@ void AirSensorApp::updateStateMachine(uint32_t nowMs) {
   m_state = State::NormalRun;
   refreshRemoteConfig(nowMs, m_forceConfigRefresh);
   sampleEnvironment(nowMs);
-  applyAlarmLogic(nowMs);
+  applyCo2AlarmLogic(nowMs);
   publishTelemetry(nowMs);
 }
 
@@ -374,8 +381,8 @@ void AirSensorApp::updateBatteryTelemetry() {
 
 void AirSensorApp::updateBuzzer(uint32_t nowMs) {
   const bool forcedBeepOn = nowMs < m_forceBuzzerUntilAtMs;
-  const bool alarmBeepOn = isBuzzerOutputEnabled() && nowMs < m_buzzerUntilAtMs;
-  const bool buzzerOn = forcedBeepOn || alarmBeepOn;
+  const bool patternBeepOn = updateCo2AlarmPattern(nowMs);
+  const bool buzzerOn = forcedBeepOn || patternBeepOn;
 
   if (buzzerOn == m_buzzerToneActive) {
     return;
@@ -386,6 +393,34 @@ void AirSensorApp::updateBuzzer(uint32_t nowMs) {
   } else {
     stopBuzzerTone();
   }
+}
+
+void AirSensorApp::startCo2AlarmPattern(uint32_t nowMs) {
+  m_co2PatternActive = true;
+  m_co2PatternIndex = 0;
+  m_co2PatternStepStartedAtMs = nowMs;
+}
+
+bool AirSensorApp::updateCo2AlarmPattern(uint32_t nowMs) {
+  if (!m_co2PatternActive) {
+    return false;
+  }
+
+  if (!isBuzzerOutputEnabled()) {
+    m_co2PatternActive = false;
+    return false;
+  }
+
+  while (nowMs - m_co2PatternStepStartedAtMs >= kCo2AlarmPattern[m_co2PatternIndex]) {
+    m_co2PatternStepStartedAtMs += kCo2AlarmPattern[m_co2PatternIndex];
+    ++m_co2PatternIndex;
+    if (m_co2PatternIndex >= kCo2AlarmPatternLength) {
+      m_co2PatternActive = false;
+      return false;
+    }
+  }
+
+  return (m_co2PatternIndex % 2) == 0;
 }
 
 void AirSensorApp::startBuzzerTone() {
@@ -410,23 +445,27 @@ void AirSensorApp::stopBuzzerTone() {
   m_buzzerToneActive = false;
 }
 
-void AirSensorApp::applyAlarmLogic(uint32_t nowMs) {
-  if (!isBuzzerOutputEnabled() || !m_lastSample.envOk) {
+void AirSensorApp::applyCo2AlarmLogic(uint32_t nowMs) {
+  if (!isBuzzerOutputEnabled() || !m_config.co2AlarmEnabled || !hasCompleteSample()) {
     return;
   }
 
-  const bool temperatureCritical = !isnan(m_lastSample.temperatureC) && m_lastSample.temperatureC >= kHighTemperatureC;
-  const bool humidityCritical = !isnan(m_lastSample.humidityPct) && m_lastSample.humidityPct >= kHighHumidityPct;
-  if (!temperatureCritical && !humidityCritical) {
+  if (m_lastSample.co2Ppm < static_cast<int>(m_config.co2AlarmPpm)) {
     return;
   }
 
-  if (nowMs - m_lastAlarmAtMs < kAlarmCooldownMs) {
+  if (m_co2PatternActive) {
     return;
   }
 
-  m_lastAlarmAtMs = nowMs;
-  m_buzzerUntilAtMs = nowMs + kAlarmPulseMs;
+  // m_lastCo2AlarmAtMs == 0 means the alarm has not fired since boot yet.
+  if (m_lastCo2AlarmAtMs != 0 && nowMs - m_lastCo2AlarmAtMs < kCo2AlarmRepeatMs) {
+    return;
+  }
+
+  m_lastCo2AlarmAtMs = nowMs;
+  startCo2AlarmPattern(nowMs);
+  Serial.printf("CO2 alarm: %d ppm >= %u ppm\n", m_lastSample.co2Ppm, static_cast<unsigned>(m_config.co2AlarmPpm));
 }
 
 void AirSensorApp::updatePortalStatus(uint32_t nowMs) {
@@ -439,6 +478,8 @@ void AirSensorApp::updatePortalStatus(uint32_t nowMs) {
   portalStatus.measurementReady = hasCompleteSample();
   portalStatus.accessTokenPresent = !m_config.accessToken.isEmpty();
   portalStatus.buzzerEnabled = m_config.buzzerEnabled;
+  portalStatus.co2AlarmEnabled = m_config.co2AlarmEnabled;
+  portalStatus.co2AlarmPpm = m_config.co2AlarmPpm;
   portalStatus.hasBattery = m_hasBatteryTelemetry;
   portalStatus.batteryVoltage = m_lastBatteryVoltage;
   portalStatus.batteryPercent = m_lastBatteryPercent;
@@ -473,6 +514,8 @@ void AirSensorApp::printConfigToSerial() const {
   Serial.printf("  battery_empty_voltage=%.3f\n", m_config.batteryEmptyVoltage);
   Serial.printf("  battery_full_voltage=%.3f\n", m_config.batteryFullVoltage);
   Serial.printf("  buzzer_enabled=%s\n", m_config.buzzerEnabled ? "true" : "false");
+  Serial.printf("  alert_co2_enabled=%s\n", m_config.co2AlarmEnabled ? "true" : "false");
+  Serial.printf("  alert_co2_weak=%u\n", static_cast<unsigned>(m_config.co2AlarmPpm));
   Serial.printf("  device_uuid=%s\n", m_config.deviceUuid.length() > 0 ? m_config.deviceUuid.c_str() : "-");
 }
 

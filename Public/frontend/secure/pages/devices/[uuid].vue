@@ -743,7 +743,7 @@ const route = useRoute()
 const api = useApiClient()
 const deviceUuid = computed(() => String(route.params.uuid))
 const defaultRange = resolvePresetRange('24h')
-const DEVICE_POLL_MS = 10_000
+const DEVICE_POLL_MS = 5_000
 
 const detail = ref<DeviceDetail | null>(null)
 const config = ref<DeviceConfigResponse | null>(null)
@@ -906,11 +906,28 @@ const leakLastTemp = computed(() => {
 const leakLastTempLabel = computed(() => 'Температура')
 
 const historySubtitle = computed(() => {
+  if (timePreset.value !== 'custom') {
+    const preset = timePresets.find((item) => item.key === timePreset.value)
+    return preset ? `последние ${preset.label} · обновляется автоматически` : 'все доступные данные'
+  }
   const from = toApiDateTime(startInput.value)
   const to = toApiDateTime(endInput.value)
   if (!from || !to) return 'все доступные данные'
   return `${formatDate(from)} - ${formatDate(to)}`
 })
+
+// Presets are a sliding window: the range is recomputed for every request so
+// points published after the page was opened keep arriving. The upper bound is
+// omitted on purpose — a fixed end_at (or a client clock running behind the
+// server) would silently cut off the freshest rows. Custom mode keeps the
+// exact datetimes the user entered.
+function currentHistoryRange(): { startAt: string | null; endAt: string | null } {
+  if (timePreset.value !== 'custom') {
+    const range = resolvePresetRange(timePreset.value)
+    return { startAt: toApiDateTime(range.startAt), endAt: null }
+  }
+  return { startAt: toApiDateTime(startInput.value), endAt: toApiDateTime(endInput.value) }
+}
 
 const sensorChartSeries = computed<ChartSeries[]>(() =>
   sensorMetricConfigs
@@ -1091,10 +1108,11 @@ async function refreshLive(): Promise<void> {
 }
 
 async function loadImpacts(): Promise<void> {
+  const range = currentHistoryRange()
   impactHistory.value = await api.request<ImpactHistoryResponse>(`/devices/${deviceUuid.value}/history/impacts`, {
     query: buildHistoryQuery({
-      startAt: toApiDateTime(startInput.value),
-      endAt: toApiDateTime(endInput.value),
+      startAt: range.startAt,
+      endAt: range.endAt,
       limit: historyLimit.value,
       offset: impactOffset.value,
       order: 'desc',
@@ -1104,10 +1122,11 @@ async function loadImpacts(): Promise<void> {
 }
 
 async function loadSensors(): Promise<void> {
+  const range = currentHistoryRange()
   sensorHistory.value = await api.request<SensorHistoryResponse>(`/devices/${deviceUuid.value}/history/sensor-data`, {
     query: buildHistoryQuery({
-      startAt: toApiDateTime(startInput.value),
-      endAt: toApiDateTime(endInput.value),
+      startAt: range.startAt,
+      endAt: range.endAt,
       limit: historyLimit.value,
       offset: sensorOffset.value,
       order: 'desc',

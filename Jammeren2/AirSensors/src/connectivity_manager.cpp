@@ -360,6 +360,8 @@ String ConnectivityManager::buildStatusJson(uint32_t nowMs) const {
   document["scd30_ok"] = m_portalStatus.scd30Ok;
   document["measurement_ready"] = m_portalStatus.measurementReady;
   document["buzzer_enabled"] = m_portalStatus.buzzerEnabled;
+  document["co2_alarm_enabled"] = m_portalStatus.co2AlarmEnabled;
+  document["co2_alarm_ppm"] = m_portalStatus.co2AlarmPpm;
   document["has_battery"] = m_portalStatus.hasBattery;
   if (m_portalStatus.hasBattery && !isnan(m_portalStatus.batteryVoltage)) {
     document["battery_v"] = m_portalStatus.batteryVoltage;
@@ -442,6 +444,13 @@ String ConnectivityManager::buildHtmlPage(uint32_t nowMs) const {
   html += "</div>";
   html += "<div class='card'><strong>Buzzer</strong><br>" +
           escapeHtml(m_portalStatus.buzzerEnabled ? "enabled" : "disabled") + "</div>";
+  html += "<div class='card'><strong>CO2 Alarm</strong><br>";
+  if (m_portalStatus.co2AlarmEnabled) {
+    html += escapeHtml(String(">= ") + String(m_portalStatus.co2AlarmPpm) + " ppm");
+  } else {
+    html += "disabled";
+  }
+  html += "</div>";
   html += "</div>";
 
   html += F("<h2>Backend</h2><div class='grid'>");

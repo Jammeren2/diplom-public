@@ -33,7 +33,9 @@ class AirSensorApp {
   void updateBuzzer(uint32_t nowMs);
   void startBuzzerTone();
   void stopBuzzerTone();
-  void applyAlarmLogic(uint32_t nowMs);
+  void applyCo2AlarmLogic(uint32_t nowMs);
+  void startCo2AlarmPattern(uint32_t nowMs);
+  bool updateCo2AlarmPattern(uint32_t nowMs);
   void updatePortalStatus(uint32_t nowMs);
   void printStatus(uint32_t nowMs);
   void printConfigToSerial() const;
@@ -65,9 +67,11 @@ class AirSensorApp {
   uint32_t m_lastStatusLogAtMs = 0;
   uint32_t m_lastBmeInitAttemptAtMs = 0;
   uint32_t m_lastScd30InitAttemptAtMs = 0;
-  uint32_t m_lastAlarmAtMs = 0;
-  uint32_t m_buzzerUntilAtMs = 0;
   uint32_t m_forceBuzzerUntilAtMs = 0;
+  uint32_t m_lastCo2AlarmAtMs = 0;
+  uint32_t m_co2PatternStepStartedAtMs = 0;
+  size_t m_co2PatternIndex = 0;
+  bool m_co2PatternActive = false;
 
   bool m_bmeSensorOk = false;
   bool m_scd30SensorOk = false;
