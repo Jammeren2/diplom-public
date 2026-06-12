@@ -174,6 +174,9 @@ function renderChart(): void {
 
   chart.setOption({
     backgroundColor: 'transparent',
+    // Series are replaced (replaceMerge) on every live refresh; without this
+    // ECharts would replay the entry animation each time the data updates.
+    animation: false,
     color: nonEmptySeries.value.map((item) => item.color).filter(Boolean),
     grid: {
       left: 48,
