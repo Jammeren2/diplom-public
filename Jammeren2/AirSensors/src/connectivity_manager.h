@@ -14,6 +14,8 @@ struct PortalStatusSnapshot {
   bool measurementReady = false;
   bool accessTokenPresent = false;
   bool buzzerEnabled = false;
+  bool co2AlarmEnabled = true;
+  uint16_t co2AlarmPpm = 1500;
   bool hasBattery = false;
   float batteryVoltage = NAN;
   int batteryPercent = -1;
@@ -48,9 +50,13 @@ class ConnectivityManager {
   const char *stateLabel() const;
 
  private:
+  enum class WifiPhase { Default, Stored };
+
   void ensureSetupPortal();
   void stopSetupPortal();
+  void startDefaultConnection(uint32_t nowMs);
   void startStationConnection(uint32_t nowMs);
+  void driveStationConnection(uint32_t nowMs);
   void restartStationConnection(uint32_t nowMs);
   void handleRoot();
   void handleStatus();
@@ -67,6 +73,7 @@ class ConnectivityManager {
 
   uint32_t m_setupWindowStartedAtMs = 0;
   uint32_t m_lastConnectAttemptAtMs = 0;
+  size_t m_defaultNetworkIndex = 0;
   bool m_serverActive = false;
   bool m_accessPointActive = false;
   bool m_routesRegistered = false;
@@ -74,4 +81,5 @@ class ConnectivityManager {
   bool m_configChanged = false;
   bool m_reconnectRequested = false;
   State m_state = State::Idle;
+  WifiPhase m_wifiPhase = WifiPhase::Default;
 };

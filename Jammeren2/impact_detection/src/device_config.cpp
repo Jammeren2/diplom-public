@@ -77,6 +77,14 @@ bool equalsIgnoreCase(const char *left, const char *right) {
 
 void sanitizeConfig(DeviceConfig &config) {
   normalizeApiBaseUrl(config.apiBaseUrl, sizeof(config.apiBaseUrl));
+  // Fall back to the pre-provisioned identity if no UUID / hardware hash is set (fresh
+  // device, or a stale config file that stored empty values).
+  if (config.uuid[0] == '\0') {
+    copyCString(config.uuid, kDefaultUuid);
+  }
+  if (config.registeredHardwareHash[0] == '\0') {
+    copyCString(config.registeredHardwareHash, kDeviceHardwareHash);
+  }
   config.imuFreqHz = nearestSupportedImuFrequency(config.imuFreqHz == 0 ? kDefaultImuFreqHz : config.imuFreqHz);
   if (config.imuFreqHz < kMinimumResponsiveImuFreqHz) {
     config.imuFreqHz = kMinimumResponsiveImuFreqHz;
@@ -96,7 +104,9 @@ void DeviceConfigStore::loadDefaults(DeviceConfig &config) const {
 
 bool DeviceConfigStore::ensureFsReady() {
   if (!m_fsReady) {
-    m_fsReady = LittleFS.begin();
+    // formatOnFail=true: on first boot the ESP32 LittleFS partition is unformatted,
+    // so format it once instead of failing every save/load.
+    m_fsReady = LittleFS.begin(true);
   }
   return m_fsReady;
 }
@@ -122,8 +132,8 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
   }
 
   copyCString(config.apiBaseUrl, document["api_base_url"] | kDefaultApiBaseUrl);
-  copyCString(config.uuid, document["uuid"] | "");
-  copyCString(config.registeredHardwareHash, document["registered_hardware_hash"] | "");
+  copyCString(config.uuid, document["uuid"] | kDefaultUuid);
+  copyCString(config.registeredHardwareHash, document["registered_hardware_hash"] | kDeviceHardwareHash);
   config.imuFreqHz = document["imu_freq"] | kDefaultImuFreqHz;
   config.lightThresholdG = document["light_threshold_g"] | kDefaultLightThresholdG;
   config.strongThresholdG = document["strong_threshold_g"] | kDefaultStrongThresholdG;

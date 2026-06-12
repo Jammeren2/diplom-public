@@ -126,19 +126,23 @@ const seriesStats = computed(() =>
 )
 
 onMounted(() => {
-  if (!chartElement.value) {
-    return
-  }
-
-  chart = echarts.init(chartElement.value, 'dark', { renderer: 'canvas' })
-  renderChart()
+  setupChart()
   window.addEventListener('resize', resizeChart)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeChart)
-  chart?.dispose()
-  chart = null
+  disposeChart()
+})
+
+// The container div exists only while hasData is true (v-if), so the ECharts
+// instance must follow the element: init when it appears, dispose when it goes.
+watch(chartElement, (element) => {
+  if (element) {
+    setupChart()
+  } else {
+    disposeChart()
+  }
 })
 
 watch(
@@ -149,6 +153,19 @@ watch(
   { deep: true }
 )
 
+function setupChart(): void {
+  if (!chartElement.value || chart) {
+    return
+  }
+  chart = echarts.init(chartElement.value, 'dark', { renderer: 'canvas' })
+  renderChart()
+}
+
+function disposeChart(): void {
+  chart?.dispose()
+  chart = null
+}
+
 function renderChart(): void {
   if (!chart || !hasData.value) {
     chart?.clear()
@@ -157,6 +174,9 @@ function renderChart(): void {
 
   chart.setOption({
     backgroundColor: 'transparent',
+    // Series are replaced (replaceMerge) on every live refresh; without this
+    // ECharts would replay the entry animation each time the data updates.
+    animation: false,
     color: nonEmptySeries.value.map((item) => item.color).filter(Boolean),
     grid: {
       left: 48,
@@ -238,7 +258,9 @@ function renderChart(): void {
         severity: point.severity
       }))
     }))
-  })
+    // setOption merges by default and never removes series, so deselecting a
+    // metric would leave its line on the chart; replace the series list instead.
+  }, { replaceMerge: ['series'] })
 }
 
 function resizeChart(): void {

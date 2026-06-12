@@ -10,6 +10,10 @@ export interface ConfigField {
   min?: string
   max?: string
   description: string
+  /** Value used when the key is missing in the stored configuration. */
+  defaultValue?: boolean
+  /** Backend default shown as a hint when the input is left empty. */
+  placeholder?: string
 }
 
 export const impactConfigFields: ConfigField[] = [
@@ -112,6 +116,103 @@ export const airConfigFields: ConfigField[] = [
     label: 'Зуммер',
     type: 'boolean',
     description: 'Звуковая индикация'
+  },
+  {
+    key: 'alert_co2_enabled',
+    label: 'Алерт CO2',
+    type: 'boolean',
+    defaultValue: true,
+    description: 'Уведомления при превышении CO2'
+  },
+  {
+    key: 'alert_co2_weak',
+    label: 'CO2 слабый алерт, ppm',
+    type: 'number',
+    min: '1',
+    step: '1',
+    placeholder: '1500',
+    description: 'Порог слабого алерта по CO2'
+  },
+  {
+    key: 'alert_co2_strong',
+    label: 'CO2 сильный алерт, ppm',
+    type: 'number',
+    min: '1',
+    step: '1',
+    placeholder: '2000',
+    description: 'Порог сильного алерта по CO2'
+  },
+  {
+    key: 'alert_temperature_enabled',
+    label: 'Алерт температуры',
+    type: 'boolean',
+    description: 'Уведомления при превышении температуры'
+  },
+  {
+    key: 'alert_temperature_weak',
+    label: 'Темп. слабый алерт, °C',
+    type: 'number',
+    step: '0.1',
+    placeholder: '30',
+    description: 'Порог слабого алерта по температуре'
+  },
+  {
+    key: 'alert_temperature_strong',
+    label: 'Темп. сильный алерт, °C',
+    type: 'number',
+    step: '0.1',
+    placeholder: '35',
+    description: 'Порог сильного алерта по температуре'
+  },
+  {
+    key: 'alert_humidity_enabled',
+    label: 'Алерт влажности',
+    type: 'boolean',
+    description: 'Уведомления при превышении влажности'
+  },
+  {
+    key: 'alert_humidity_weak',
+    label: 'Влажн. слабый алерт, %',
+    type: 'number',
+    min: '0',
+    max: '100',
+    step: '0.1',
+    placeholder: '70',
+    description: 'Порог слабого алерта по влажности'
+  },
+  {
+    key: 'alert_humidity_strong',
+    label: 'Влажн. сильный алерт, %',
+    type: 'number',
+    min: '0',
+    max: '100',
+    step: '0.1',
+    placeholder: '85',
+    description: 'Порог сильного алерта по влажности'
+  },
+  {
+    key: 'alert_pressure_enabled',
+    label: 'Алерт давления',
+    type: 'boolean',
+    description: 'Уведомления при превышении давления'
+  },
+  {
+    key: 'alert_pressure_weak',
+    label: 'Давл. слабый алерт, гПа',
+    type: 'number',
+    min: '1',
+    step: '0.5',
+    placeholder: '1030',
+    description: 'Порог слабого алерта по давлению'
+  },
+  {
+    key: 'alert_pressure_strong',
+    label: 'Давл. сильный алерт, гПа',
+    type: 'number',
+    min: '1',
+    step: '0.5',
+    placeholder: '1050',
+    description: 'Порог сильного алерта по давлению'
   }
 ]
 

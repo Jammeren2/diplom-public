@@ -24,6 +24,9 @@ struct DeviceConfig {
   float batteryFullVoltage = 4.2f;
 
   bool buzzerEnabled = false;
+  // CO2 buzzer alarm: mirrors the dashboard keys alert_co2_enabled / alert_co2_weak.
+  bool co2AlarmEnabled = true;
+  uint16_t co2AlarmPpm = 1500;
   bool deviceClaimed = false;
 };
 

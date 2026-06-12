@@ -3,7 +3,12 @@
 #include <Wire.h>
 #include <math.h>
 
+#include "board_pins.h"
+
 namespace {
+
+// The ICM456xx is constructed with lsb=0, so the driver talks to 0x68.
+constexpr uint8_t kImuI2cAddress = 0x68;
 
 constexpr uint16_t kAccelFsrG = 16;
 constexpr uint16_t kGyroFsrDps = 2000;
@@ -16,8 +21,21 @@ constexpr float kGravityMagnitudeToleranceG = 0.20f;
 }  // namespace
 
 bool ImuMonitor::begin(uint16_t imuFreqHz) {
-  Wire.begin(D2, D1);
+  Wire.begin(kPinI2cSda, kPinI2cScl);
   Wire.setClock(400000);
+
+  // Probe the IMU before handing control to the vendor driver. Its i2c_read()
+  // callback spins in `while (offset < rlen)` with no timeout and no yield(), so
+  // if the sensor never ACKs (absent, miswired, or wrong address) begin() never
+  // returns and the task-watchdog reboots us in a loop. A quick endTransmission()
+  // probe turns that hang into a clean, reportable failure.
+  Wire.beginTransmission(kImuI2cAddress);
+  if (Wire.endTransmission() != 0) {
+    Serial.print(F("IMU not found at 0x"));
+    Serial.println(kImuI2cAddress, HEX);
+    scanI2cBus();
+    return false;
+  }
 
   if (m_imu.begin() != 0) {
     return false;
@@ -25,6 +43,22 @@ bool ImuMonitor::begin(uint16_t imuFreqHz) {
 
   m_ready = true;
   return applyRate(imuFreqHz);
+}
+
+void ImuMonitor::scanI2cBus() {
+  uint8_t found = 0;
+  for (uint8_t address = 1; address < 127; ++address) {
+    Wire.beginTransmission(address);
+    if (Wire.endTransmission() == 0) {
+      Serial.print(F("  I2C device at 0x"));
+      Serial.println(address, HEX);
+      ++found;
+    }
+    yield();
+  }
+  if (found == 0) {
+    Serial.println(F("  No I2C devices responded (check SDA=GPIO6, SCL=GPIO7, power, pull-ups)"));
+  }
 }
 
 bool ImuMonitor::applyRate(uint16_t imuFreqHz) {
@@ -102,11 +136,10 @@ bool ImuMonitor::poll(uint16_t imuFreqHz, float &accelMagnitudeG, float &tempera
     return false;
   }
 
-  const Vec3f rawAccel{
-      static_cast<float>(sensorData.accel_data[0]),
-      static_cast<float>(sensorData.accel_data[1]),
-      static_cast<float>(sensorData.accel_data[2]),
-  };
+  Vec3f rawAccel;
+  rawAccel.x = static_cast<float>(sensorData.accel_data[0]);
+  rawAccel.y = static_cast<float>(sensorData.accel_data[1]);
+  rawAccel.z = static_cast<float>(sensorData.accel_data[2]);
 
   const float dx = rawAccel.x - m_gravityVector.x;
   const float dy = rawAccel.y - m_gravityVector.y;

@@ -60,6 +60,18 @@ AIR_CONFIG_KEYS = {
     "battery_empty_voltage",
     "battery_full_voltage",
     "buzzer_enabled",
+    "alert_co2_enabled",
+    "alert_co2_weak",
+    "alert_co2_strong",
+    "alert_temperature_enabled",
+    "alert_temperature_weak",
+    "alert_temperature_strong",
+    "alert_humidity_enabled",
+    "alert_humidity_weak",
+    "alert_humidity_strong",
+    "alert_pressure_enabled",
+    "alert_pressure_weak",
+    "alert_pressure_strong",
 }
 MOTION_CONFIG_KEYS = {
     "distance_sensitivity_cm",
@@ -733,6 +745,18 @@ class DeviceService:
             "battery_empty_voltage": 3.3,
             "battery_full_voltage": 4.2,
             "buzzer_enabled": False,
+            "alert_co2_enabled": True,
+            "alert_co2_weak": 1500,
+            "alert_co2_strong": 2000,
+            "alert_temperature_enabled": False,
+            "alert_temperature_weak": 30.0,
+            "alert_temperature_strong": 35.0,
+            "alert_humidity_enabled": False,
+            "alert_humidity_weak": 70.0,
+            "alert_humidity_strong": 85.0,
+            "alert_pressure_enabled": False,
+            "alert_pressure_weak": 1030.0,
+            "alert_pressure_strong": 1050.0,
         }
 
     def _default_device_name(self, device_type_name: str, hardware_hash: str) -> str:

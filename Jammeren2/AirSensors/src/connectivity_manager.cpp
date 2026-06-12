@@ -8,6 +8,29 @@ namespace {
 constexpr uint32_t kSetupWindowMs = 180000;
 constexpr uint32_t kStationConnectTimeoutMs = 20000;
 constexpr uint32_t kStationReconnectIntervalMs = 15000;
+constexpr uint32_t kDefaultConnectTimeoutMs = 10000;
+
+// Default Wi-Fi networks tried (in order) before falling back to portal-saved
+// credentials. Each gets kDefaultConnectTimeoutMs to associate. Edit this list to
+// change the defaults.
+struct WifiCredential {
+  const char *ssid;
+  const char *password;
+};
+
+constexpr WifiCredential kDefaultNetworks[] = {
+    {"diplom", "CHANGE_ME"},
+    {"WIFI_SSID", "CHANGE_ME"},
+};
+constexpr size_t kDefaultNetworkCount = sizeof(kDefaultNetworks) / sizeof(kDefaultNetworks[0]);
+
+// ESP32-C3 Super Mini boards have a weak RF front-end; at full TX power the
+// association flaps with intermittent AUTH_EXPIRE even on a strong AP. Lowering TX
+// power and disabling modem sleep is the stability fix for this board.
+void applyRobustStationSettings() {
+  WiFi.setSleep(false);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+}
 
 String chipSuffix() {
   const uint64_t chipId = ESP.getEfuseMac();
@@ -30,11 +53,8 @@ void ConnectivityManager::begin(DeviceConfig &config) {
 
   ensureSetupPortal();
 
-  if (hasWifiCredentials(*m_config)) {
-    startStationConnection(m_setupWindowStartedAtMs);
-  } else {
-    m_state = State::SoftApFallback;
-  }
+  // Always prefer the default network first; fall back to stored credentials below.
+  startDefaultConnection(m_setupWindowStartedAtMs);
 }
 
 void ConnectivityManager::loop(uint32_t nowMs) {
@@ -48,6 +68,14 @@ void ConnectivityManager::loop(uint32_t nowMs) {
 
   const wl_status_t wifiStatus = WiFi.status();
   if (wifiStatus == WL_CONNECTED) {
+    if (!m_stationConnected) {
+      Serial.printf("WiFi connected to '%s' (%s), IP %s\n", WiFi.SSID().c_str(),
+                    m_wifiPhase == WifiPhase::Default ? "default" : "stored",
+                    WiFi.localIP().toString().c_str());
+      // Reset the default cursor so a future disconnect retries from the first
+      // default network instead of continuing mid-list.
+      m_defaultNetworkIndex = 0;
+    }
     m_stationConnected = true;
     m_state = State::Connected;
   } else {
@@ -56,17 +84,10 @@ void ConnectivityManager::loop(uint32_t nowMs) {
     }
     m_stationConnected = false;
 
-    if (!hasWifiCredentials(*m_config)) {
+    driveStationConnection(nowMs);
+
+    if (nowMs - m_setupWindowStartedAtMs >= kSetupWindowMs) {
       m_state = State::SoftApFallback;
-    } else if (m_lastConnectAttemptAtMs == 0 || nowMs - m_lastConnectAttemptAtMs >= kStationConnectTimeoutMs) {
-      if (nowMs - m_lastConnectAttemptAtMs >= kStationReconnectIntervalMs || m_lastConnectAttemptAtMs == 0) {
-        startStationConnection(nowMs);
-      }
-      if (nowMs - m_setupWindowStartedAtMs >= kSetupWindowMs) {
-        m_state = State::SoftApFallback;
-      } else {
-        m_state = State::Connecting;
-      }
     } else {
       m_state = State::Connecting;
     }
@@ -124,6 +145,9 @@ IPAddress ConnectivityManager::accessPointIp() const {
 }
 
 String ConnectivityManager::stationSsid() const {
+  if (m_stationConnected) {
+    return WiFi.SSID();
+  }
   return m_config ? m_config->wifiSsid : String();
 }
 
@@ -191,18 +215,67 @@ void ConnectivityManager::stopSetupPortal() {
   WiFi.mode(WIFI_STA);
 }
 
+void ConnectivityManager::startDefaultConnection(uint32_t nowMs) {
+  if (m_defaultNetworkIndex >= kDefaultNetworkCount) {
+    m_defaultNetworkIndex = 0;  // wrap around when looping back to the defaults
+  }
+
+  const WifiCredential &network = kDefaultNetworks[m_defaultNetworkIndex];
+  ++m_defaultNetworkIndex;
+
+  WiFi.mode(m_accessPointActive ? WIFI_AP_STA : WIFI_STA);
+  applyRobustStationSettings();
+  WiFi.begin(network.ssid, network.password);
+  m_wifiPhase = WifiPhase::Default;
+  m_lastConnectAttemptAtMs = nowMs;
+  m_state = State::Connecting;
+
+  Serial.printf("WiFi: trying default SSID '%s'\n", network.ssid);
+}
+
 void ConnectivityManager::startStationConnection(uint32_t nowMs) {
   if (!m_config || !hasWifiCredentials(*m_config)) {
     return;
   }
 
   WiFi.mode(m_accessPointActive ? WIFI_AP_STA : WIFI_STA);
+  applyRobustStationSettings();
   WiFi.begin(m_config->wifiSsid.c_str(), m_config->wifiPassword.c_str());
+  m_wifiPhase = WifiPhase::Stored;
   m_lastConnectAttemptAtMs = nowMs;
   m_state = State::Connecting;
 
-  Serial.print(F("Connecting to Wi-Fi: "));
+  Serial.print(F("WiFi: defaults unavailable, falling back to stored SSID: "));
   Serial.println(m_config->wifiSsid);
+}
+
+void ConnectivityManager::driveStationConnection(uint32_t nowMs) {
+  if (m_lastConnectAttemptAtMs == 0) {
+    startDefaultConnection(nowMs);
+    return;
+  }
+
+  const uint32_t elapsed = nowMs - m_lastConnectAttemptAtMs;
+
+  if (m_wifiPhase == WifiPhase::Default) {
+    if (elapsed >= kDefaultConnectTimeoutMs) {
+      if (m_defaultNetworkIndex < kDefaultNetworkCount) {
+        startDefaultConnection(nowMs);  // current default unreachable → next default
+      } else if (hasWifiCredentials(*m_config)) {
+        startStationConnection(nowMs);  // all defaults exhausted → stored creds
+      } else if (elapsed >= kStationReconnectIntervalMs) {
+        m_defaultNetworkIndex = 0;
+        startDefaultConnection(nowMs);  // no stored creds — loop the defaults again
+      }
+    }
+    return;
+  }
+
+  // Stored phase: if it also times out, cycle back to prefer the defaults again.
+  if (elapsed >= kStationConnectTimeoutMs) {
+    m_defaultNetworkIndex = 0;
+    startDefaultConnection(nowMs);
+  }
 }
 
 void ConnectivityManager::restartStationConnection(uint32_t nowMs) {
@@ -275,7 +348,7 @@ String ConnectivityManager::buildStatusJson(uint32_t nowMs) const {
       isSetupWindowOpen(nowMs) ? (kSetupWindowMs - (nowMs - m_setupWindowStartedAtMs)) / 1000 : 0;
   document["station_connected"] = m_stationConnected;
   document["ap_active"] = m_accessPointActive;
-  document["station_ssid"] = m_config ? m_config->wifiSsid : "";
+  document["station_ssid"] = m_stationConnected ? WiFi.SSID() : (m_config ? m_config->wifiSsid : String());
   document["station_ip"] = m_stationConnected ? WiFi.localIP().toString() : "";
   document["ap_ssid"] = m_accessPointSsid;
   document["ap_ip"] = m_accessPointActive ? WiFi.softAPIP().toString() : "";
@@ -287,6 +360,8 @@ String ConnectivityManager::buildStatusJson(uint32_t nowMs) const {
   document["scd30_ok"] = m_portalStatus.scd30Ok;
   document["measurement_ready"] = m_portalStatus.measurementReady;
   document["buzzer_enabled"] = m_portalStatus.buzzerEnabled;
+  document["co2_alarm_enabled"] = m_portalStatus.co2AlarmEnabled;
+  document["co2_alarm_ppm"] = m_portalStatus.co2AlarmPpm;
   document["has_battery"] = m_portalStatus.hasBattery;
   if (m_portalStatus.hasBattery && !isnan(m_portalStatus.batteryVoltage)) {
     document["battery_v"] = m_portalStatus.batteryVoltage;
@@ -369,6 +444,13 @@ String ConnectivityManager::buildHtmlPage(uint32_t nowMs) const {
   html += "</div>";
   html += "<div class='card'><strong>Buzzer</strong><br>" +
           escapeHtml(m_portalStatus.buzzerEnabled ? "enabled" : "disabled") + "</div>";
+  html += "<div class='card'><strong>CO2 Alarm</strong><br>";
+  if (m_portalStatus.co2AlarmEnabled) {
+    html += escapeHtml(String(">= ") + String(m_portalStatus.co2AlarmPpm) + " ppm");
+  } else {
+    html += "disabled";
+  }
+  html += "</div>";
   html += "</div>";
 
   html += F("<h2>Backend</h2><div class='grid'>");

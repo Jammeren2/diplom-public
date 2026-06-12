@@ -18,6 +18,7 @@
           :min="field.min"
           :max="field.max"
           :step="field.step"
+          :placeholder="field.placeholder"
           type="number"
         />
       </label>
@@ -71,7 +72,7 @@ function reset(): void {
   }
 
   for (const field of fields.value) {
-    form[field.key] = props.configuration?.[field.key] ?? (field.type === 'boolean' ? false : '')
+    form[field.key] = props.configuration?.[field.key] ?? (field.type === 'boolean' ? field.defaultValue ?? false : '')
   }
   error.value = ''
 }

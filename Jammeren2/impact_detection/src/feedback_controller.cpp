@@ -4,10 +4,10 @@
 
 namespace {
 
-constexpr uint8_t kBuzzerPin = D8;
 constexpr uint32_t kLightImpactEffectMs = 350;
 constexpr uint32_t kStrongImpactEffectMs = 700;
 constexpr uint32_t kBuzzerEffectMs = 180;
+constexpr uint16_t kBuzzerToneHz = 3200;
 
 float clampf(float value, float minValue, float maxValue) {
   if (value < minValue) {
@@ -79,8 +79,14 @@ void showStrongImpact(Adafruit_NeoPixel &pixels) {
 }  // namespace
 
 void FeedbackController::begin() {
-  pinMode(kBuzzerPin, OUTPUT);
-  digitalWrite(kBuzzerPin, LOW);
+  // Drive the buzzer through the LEDC hardware PWM peripheral rather than tone()/
+  // digitalWrite(). Once a tone is started the timer keeps the pin oscillating in
+  // hardware, so the buzzer never stutters while the network task is blocked inside
+  // an HTTP/TLS request. (ESP32 Arduino core 2.x channel-based LEDC API.)
+  ledcSetup(kBuzzerLedcChannel, kBuzzerToneHz, 10);
+  ledcAttachPin(kPinBuzzer, kBuzzerLedcChannel);
+  ledcWrite(kBuzzerLedcChannel, 0);
+
   m_pixels.begin();
   m_pixels.setBrightness(64);
   showSolid(m_pixels, makeColor(m_pixels, 0, 0, 0), makeColor(m_pixels, 0, 0, 0));
@@ -110,15 +116,22 @@ void FeedbackController::triggerImpact(ImpactLevel level, bool buzzerEnabled) {
 void FeedbackController::showFatalError(bool on) {
   const uint32_t errorColor = on ? makeColor(m_pixels, 255, 0, 0) : makeColor(m_pixels, 0, 0, 0);
   showSolid(m_pixels, errorColor, errorColor);
-  noTone(kBuzzerPin);
+  ledcWrite(kBuzzerLedcChannel, 0);
+  m_buzzerActive = false;
 }
 
 void FeedbackController::updateBuzzer() {
-  if (millis() < m_buzzerUntilMs) {
-    tone(kBuzzerPin, 3200);
-  } else {
-    noTone(kBuzzerPin);
+  const bool shouldSound = millis() < m_buzzerUntilMs;
+  if (shouldSound == m_buzzerActive) {
+    return;
   }
+
+  if (shouldSound) {
+    ledcWriteTone(kBuzzerLedcChannel, kBuzzerToneHz);
+  } else {
+    ledcWrite(kBuzzerLedcChannel, 0);
+  }
+  m_buzzerActive = shouldSound;
 }
 
 void FeedbackController::update() {

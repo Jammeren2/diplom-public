@@ -141,6 +141,20 @@ class DeviceConfigUpdateRequest(BaseModel):
     battery_empty_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 0 percent")
     battery_full_voltage: float | None = Field(None, gt=0, description="Battery voltage that maps to 100 percent")
 
+    # AirQualityStation telemetry alert thresholds (weak / strong tiers)
+    alert_co2_enabled: bool | None = Field(None, description="Enable CO2 threshold alerts")
+    alert_co2_weak: int | None = Field(None, ge=1, description="CO2 ppm threshold for a weak alert")
+    alert_co2_strong: int | None = Field(None, ge=1, description="CO2 ppm threshold for a strong alert")
+    alert_temperature_enabled: bool | None = Field(None, description="Enable temperature threshold alerts")
+    alert_temperature_weak: float | None = Field(None, description="Temperature (°C) threshold for a weak alert")
+    alert_temperature_strong: float | None = Field(None, description="Temperature (°C) threshold for a strong alert")
+    alert_humidity_enabled: bool | None = Field(None, description="Enable humidity threshold alerts")
+    alert_humidity_weak: float | None = Field(None, ge=0, le=100, description="Humidity (%) threshold for a weak alert")
+    alert_humidity_strong: float | None = Field(None, ge=0, le=100, description="Humidity (%) threshold for a strong alert")
+    alert_pressure_enabled: bool | None = Field(None, description="Enable pressure threshold alerts")
+    alert_pressure_weak: float | None = Field(None, gt=0, description="Pressure (hPa) threshold for a weak alert")
+    alert_pressure_strong: float | None = Field(None, gt=0, description="Pressure (hPa) threshold for a strong alert")
+
     # MotionCamera (ESP32-CAM + HY-SRF05)
     distance_sensitivity_cm: float | None = Field(
         None,
