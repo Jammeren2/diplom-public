@@ -3,7 +3,7 @@ import type { StoredAuth } from '~/types/auth'
 
 export interface AlertToast {
   id: number
-  kind: 'impact' | 'leak' | 'motion'
+  kind: 'impact' | 'leak' | 'motion' | 'air'
   deviceUuid: string
   deviceName: string
   severity: string
@@ -56,7 +56,7 @@ export function useUserNotifications() {
     const id = ++toastSeq
     const toast: AlertToast = {
       id,
-      kind: message.kind === 'leak' ? 'leak' : message.kind === 'motion' ? 'motion' : 'impact',
+      kind: ['leak', 'motion', 'air'].includes(message.kind) ? message.kind : 'impact',
       deviceUuid: message.device_uuid ?? '',
       deviceName: message.device_name ?? 'Устройство',
       severity: message.severity ?? '',

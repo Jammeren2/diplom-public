@@ -39,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { Activity, AlertTriangle, Camera, Droplets, MapPin, X } from 'lucide-vue-next'
+import { Activity, AlertTriangle, Camera, Droplets, MapPin, Wind, X } from 'lucide-vue-next'
 import type { AlertLocation } from '~/types/api'
 import type { AlertToast } from '~/composables/useUserNotifications'
 
@@ -51,6 +51,9 @@ function toastIcon(toast: AlertToast) {
   }
   if (toast.kind === 'motion') {
     return Camera
+  }
+  if (toast.kind === 'air') {
+    return toast.severity === 'strong' ? AlertTriangle : Wind
   }
   return toast.severity === 'strong' ? AlertTriangle : Activity
 }

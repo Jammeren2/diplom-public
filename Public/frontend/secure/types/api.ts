@@ -229,7 +229,7 @@ export interface AlertLocation {
 
 export interface AlertMessage {
   type: 'alert'
-  kind: 'impact' | 'leak' | 'motion'
+  kind: 'impact' | 'leak' | 'motion' | 'air'
   severity: string
   device_uuid: string
   device_name: string
@@ -239,4 +239,7 @@ export interface AlertMessage {
   acceleration?: number | null
   distance_cm?: number | null
   photo_id?: number | null
+  metric?: string | null
+  value?: number | null
+  threshold?: number | null
 }
