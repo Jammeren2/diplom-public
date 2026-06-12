@@ -14,6 +14,8 @@ struct PortalStatusSnapshot {
   bool measurementReady = false;
   bool accessTokenPresent = false;
   bool buzzerEnabled = false;
+  bool co2AlarmEnabled = true;
+  uint16_t co2AlarmPpm = 1500;
   bool hasBattery = false;
   float batteryVoltage = NAN;
   int batteryPercent = -1;

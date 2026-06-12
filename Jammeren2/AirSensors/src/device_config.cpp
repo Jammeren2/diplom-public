@@ -64,6 +64,11 @@ void sanitizeConfig(DeviceConfig &config) {
   if (config.batteryFullVoltage <= config.batteryEmptyVoltage) {
     config.batteryFullVoltage = config.batteryEmptyVoltage + 0.5f;
   }
+
+  // SCD30 reports 400..40000 ppm; anything outside is a misconfiguration.
+  if (config.co2AlarmPpm < 400 || config.co2AlarmPpm > 40000) {
+    config.co2AlarmPpm = 1500;
+  }
 }
 
 uint32_t calculateCrc32(const uint8_t *data, size_t length) {
@@ -145,6 +150,8 @@ bool DeviceConfigStore::load(DeviceConfig &config) {
   config.batteryEmptyVoltage = preferences.getFloat("batt_empty", 3.3f);
   config.batteryFullVoltage = preferences.getFloat("batt_full", 4.2f);
   config.buzzerEnabled = preferences.getBool("buzz_en", false);
+  config.co2AlarmEnabled = preferences.getBool("co2_al_en", true);
+  config.co2AlarmPpm = preferences.getUShort("co2_al_ppm", 1500);
   config.deviceClaimed = preferences.getBool("claimed", false);
 
   preferences.end();
@@ -181,6 +188,8 @@ bool DeviceConfigStore::save(const DeviceConfig &config) {
   preferences.putFloat("batt_empty", normalized.batteryEmptyVoltage);
   preferences.putFloat("batt_full", normalized.batteryFullVoltage);
   preferences.putBool("buzz_en", normalized.buzzerEnabled);
+  preferences.putBool("co2_al_en", normalized.co2AlarmEnabled);
+  preferences.putUShort("co2_al_ppm", normalized.co2AlarmPpm);
   preferences.putBool("claimed", normalized.deviceClaimed);
 
   preferences.end();
