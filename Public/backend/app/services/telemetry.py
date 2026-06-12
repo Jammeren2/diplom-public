@@ -38,8 +38,34 @@ _MIME_EXTENSIONS = {
     "image/webp": ".webp",
 }
 
+# AirQualityStation threshold alerts: per-metric defaults used when the device
+# configuration does not override them. Only CO2 alerts are on by default.
+_AIR_ALERT_DEFAULTS: dict[str, dict[str, float | bool]] = {
+    "co2": {"enabled": True, "weak": 1500, "strong": 2000},
+    "temperature": {"enabled": False, "weak": 30.0, "strong": 35.0},
+    "humidity": {"enabled": False, "weak": 70.0, "strong": 85.0},
+    "pressure": {"enabled": False, "weak": 1030.0, "strong": 1050.0},
+}
+
+_AIR_ALERT_LABELS = {
+    "co2": ("CO2", " ppm"),
+    "temperature": ("Температура", " °C"),
+    "humidity": ("Влажность", "%"),
+    "pressure": ("Давление", " гПа"),
+}
+
+_AIR_ALERT_SEVERITY_RANK = {"weak": 1, "strong": 2}
+
+# Same-severity alerts for one metric are repeated at most this often, so a
+# device publishing every few seconds does not flood the dashboard with toasts.
+_AIR_ALERT_REPEAT_SECONDS = 300
+
 
 class TelemetryService:
+    def __init__(self) -> None:
+        # (device_uuid, metric) -> (severity, broadcast time) of the last sent alert.
+        self._air_alert_states: dict[tuple, tuple] = {}
+
     async def record_impact_status(
         self,
         session: AsyncSession,
@@ -185,7 +211,82 @@ class TelemetryService:
             device.battery_level = self._to_decimal(payload.data.battery_v)
 
         await session.commit()
+        await self._check_air_thresholds(session, device, payload, recorded_at)
         return TelemetryAccepted(device_uuid=device.uuid, recorded_at=recorded_at)
+
+    async def _check_air_thresholds(
+        self,
+        session: AsyncSession,
+        device: Device,
+        payload: AirSensorDataRequest,
+        recorded_at,
+    ) -> None:
+        """Compare the published measurements with the configured weak/strong
+        thresholds and broadcast an "air" alert when a threshold is exceeded.
+
+        Escalation (weak → strong) is reported immediately; an alert of the same
+        or lower severity is repeated only after a cooldown.
+        """
+        config = device.configuration or {}
+        readings = {
+            "co2": payload.data.co2_ppm,
+            "temperature": payload.data.temp_c,
+            "humidity": payload.data.humidity_pct,
+            "pressure": payload.data.pressure_hpa,
+        }
+
+        for metric, defaults in _AIR_ALERT_DEFAULTS.items():
+            state_key = (device.uuid, metric)
+            if not bool(config.get(f"alert_{metric}_enabled", defaults["enabled"])):
+                self._air_alert_states.pop(state_key, None)
+                continue
+
+            value = self._to_float(readings[metric])
+            if value is None:
+                continue
+
+            weak = self._to_float(config.get(f"alert_{metric}_weak", defaults["weak"]))
+            strong = self._to_float(config.get(f"alert_{metric}_strong", defaults["strong"]))
+
+            if strong is not None and value >= strong:
+                severity, threshold = "strong", strong
+            elif weak is not None and value >= weak:
+                severity, threshold = "weak", weak
+            else:
+                continue
+
+            previous = self._air_alert_states.get(state_key)
+            if previous is not None:
+                previous_severity, previous_at = previous
+                escalated = (
+                    _AIR_ALERT_SEVERITY_RANK[severity] > _AIR_ALERT_SEVERITY_RANK.get(previous_severity, 0)
+                )
+                cooled_down = (recorded_at - previous_at).total_seconds() >= _AIR_ALERT_REPEAT_SECONDS
+                if not escalated and not cooled_down:
+                    continue
+
+            self._air_alert_states[state_key] = (severity, recorded_at)
+            label, unit = _AIR_ALERT_LABELS[metric]
+            description = f"{label} выше порога: {value:g}{unit} (порог {threshold:g}{unit})"
+            await self._broadcast_alert(
+                session,
+                device,
+                kind="air",
+                severity=severity,
+                description=description,
+                recorded_at=recorded_at,
+                extra={"metric": metric, "value": value, "threshold": threshold},
+            )
+
+    @staticmethod
+    def _to_float(value) -> float | None:
+        if value is None:
+            return None
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError):
+            return None
+        return numeric
 
     async def record_air_status(
         self,
