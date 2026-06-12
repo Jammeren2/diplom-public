@@ -14,6 +14,10 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+# Disable request throttling before the app/settings are imported so the test
+# suite isn't rate limited by the auth/device endpoints.
+os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
+
 from app.api.deps import get_db_session
 from app.config import DEFAULT_DATABASE_URL
 from app.database import Base

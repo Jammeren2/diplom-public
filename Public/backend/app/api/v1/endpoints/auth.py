@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, get_auth_context, get_current_user, get_db_session
+from app.config import settings
+from app.core.ratelimit import limiter
 from app.schemas.auth import (
     CurrentSessionRequest,
     RefreshTokenRequest,
@@ -30,7 +32,9 @@ router = APIRouter()
     status_code=status.HTTP_201_CREATED,
     summary="Register dashboard user",
 )
+@limiter.limit(settings.auth_rate_limit)
 async def register_user(
+    request: Request,
     payload: UserRegisterRequest,
     session: AsyncSession = Depends(get_db_session),
 ) -> dict:
@@ -43,7 +47,9 @@ async def register_user(
     response_model=ApiResponse[UserAuthResponse],
     summary="Authenticate dashboard user",
 )
+@limiter.limit(settings.auth_rate_limit)
 async def login_user(
+    request: Request,
     payload: UserLoginRequest,
     session: AsyncSession = Depends(get_db_session),
 ) -> dict:

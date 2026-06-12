@@ -5,11 +5,13 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthContext, get_auth_context, get_current_user, get_db_session
+from app.config import settings
 from app.core.exceptions import ApiException
+from app.core.ratelimit import limiter
 from app.schemas.common import ApiResponse
 from app.schemas.device import (
     DeviceAuthRequest,
@@ -62,7 +64,9 @@ async def register_device(
     response_model=ApiResponse[DeviceTokenResponse],
     summary="Authenticate device and issue tokens",
 )
+@limiter.limit(settings.auth_rate_limit)
 async def authenticate_device(
+    request: Request,
     payload: DeviceAuthRequest,
     session: AsyncSession = Depends(get_db_session),
 ) -> dict:
@@ -75,7 +79,9 @@ async def authenticate_device(
     response_model=ApiResponse[DeviceClaimResponse],
     summary="Claim device from dashboard",
 )
+@limiter.limit(settings.auth_rate_limit)
 async def claim_device(
+    request: Request,
     payload: DeviceClaimRequest,
     session: AsyncSession = Depends(get_db_session),
     current_user=Depends(get_current_user),

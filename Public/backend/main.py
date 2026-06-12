@@ -8,11 +8,13 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.api import api_router
 from app.config import settings
 from app.core.exceptions import ApiException
+from app.core.ratelimit import limiter, rate_limit_exceeded_handler
 from app.database import check_database_connection
 from app.schemas.common import ApiResponse, HealthPayload
 from app.utils.responses import api_response
@@ -29,6 +31,9 @@ def create_application() -> FastAPI:
         redoc_url="/redoc",
         openapi_url="/openapi.json",
     )
+
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
     app.add_middleware(
         CORSMiddleware,

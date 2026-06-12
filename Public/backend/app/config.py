@@ -51,6 +51,9 @@ class Settings:
         os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "storage", "photos"),
     )
     max_photo_bytes: int = _as_int(os.getenv("MAX_PHOTO_BYTES"), default=8 * 1024 * 1024)
+    rate_limit_enabled: bool = _as_bool(os.getenv("RATE_LIMIT_ENABLED"), default=True)
+    # Rate limit applied to the sensitive auth/device endpoints (slowapi syntax).
+    auth_rate_limit: str = os.getenv("AUTH_RATE_LIMIT", "20/minute")
 
 
 settings = Settings()
